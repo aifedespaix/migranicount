@@ -1,6 +1,6 @@
 <template>
   <div class="add-medoc-backdrop" @pointerdown.stop>
-    <div class="add-medoc-sheet">
+    <div ref="sheetRef" class="add-medoc-sheet" role="dialog" aria-modal="true" aria-label="Ajouter un médicament">
       <header class="add-medoc-header">
         <span class="add-medoc-title">
           <Plus :size="15" />
@@ -65,7 +65,7 @@
                 <span class="combobox-item-nom">Ajouter "{{ addComboInput }}" manuellement</span>
               </li>
               <li v-if="!filteredAddDropdown.length && !addComboInput.trim()" class="combobox-empty">
-                Tous les médicaments du catalogue sont déjà dans votre répertoire
+                Tous les médicaments du catalogue sont déjà dans ton répertoire
               </li>
             </ul>
           </div>
@@ -135,7 +135,7 @@
     <UnsavedChangesDialog
       v-if="showUnsavedDialog"
       title="Médicament non ajouté"
-      :message="`Vous avez commencé à ajouter « ${addPendingForm?.nom || ''} » sans l'enregistrer dans votre répertoire.`"
+      :message="`Tu as commencé à ajouter « ${addPendingForm?.nom || ''} » sans l'enregistrer dans ton répertoire.`"
       stay-label="Continuer la saisie"
       confirm-label="Ajouter au répertoire"
       discard-label="Quitter sans ajouter"
@@ -150,6 +150,7 @@
 import { ref, computed, nextTick } from 'vue'
 import { Plus, Search, BookOpen } from 'lucide-vue-next'
 import AppModalCloseBtn from './AppModalCloseBtn.vue'
+import { useOverlay } from '../composables/useOverlay'
 import { useMediaQuery } from '@vueuse/core'
 import DefaultCatalogBrowserModal from './DefaultCatalogBrowserModal.vue'
 import UnsavedChangesDialog from './UnsavedChangesDialog.vue'
@@ -285,6 +286,9 @@ function guardAction(action: () => void) {
 function requestClose() {
   guardAction(() => emit('close'))
 }
+
+const sheetRef = ref<HTMLElement | null>(null)
+useOverlay(requestClose, sheetRef)
 
 function requestBrowseCatalog() {
   guardAction(() => { showCatalogBrowser.value = true })

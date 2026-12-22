@@ -1,6 +1,6 @@
 <template>
   <div class="modal-backdrop" @pointerdown.stop @touchstart.stop>
-    <div class="modal-sheet">
+    <div ref="sheetRef" class="modal-sheet" role="dialog" aria-modal="true" :aria-label="modalTitle">
       <header class="modal-header">
         <div class="modal-title-row">
           <span class="modal-form-title">{{ modalTitle }}</span>
@@ -17,18 +17,19 @@
             :aria-label="stepTitles[i]"
             @click="goToStep(i)"
           >
-            <component :is="icon" :size="14" />
+            <component :is="icon" :size="18" />
             <span class="stepper-label">{{ stepShortTitles[i] }}</span>
-            <span v-if="!props.editId && i < stepIndex && stepMissingCount(i, draft) > 0" class="step-warning-badge">
-              {{ stepMissingCount(i, draft) }}
-            </span>
+            <span
+              v-if="(props.editId || i < stepIndex) && stepMissingCount(i, draft) > 0"
+              class="step-todo-dot"
+              title="À compléter"
+            ></span>
           </button>
         </div>
-        <AppModalCloseBtn
-          class="modal-close-btn"
-          :title="props.editId ? 'Fermer' : 'Fermer (brouillon conservé)'"
-          @click="requestClose"
-        />
+        <div class="modal-header-actions">
+          <SoftModeButton />
+          <AppModalCloseBtn title="Fermer (ta saisie est conservée)" @click="finish(false)" />
+        </div>
       </header>
       <div class="progress-bar">
         <div class="progress-bar-fill" :style="{ width: progressPercent + '%' }"></div>
@@ -41,17 +42,17 @@
             @before-enter="onBeforeEnter"
             @after-leave="onAfterLeave"
           >
-            <component :is="steps[stepIndex]" v-model="draft" :key="stepIndex" :edit-id="props.editId" @delete="executeDelete" @manage="showCatalog = true" />
+            <component :is="steps[stepIndex]" v-model="draft" :key="stepIndex" :edit-id="props.editId" @go="goToStep" @delete="executeDelete" @manage="showCatalog = true" />
           </Transition>
         </div>
       </div>
 
       <div class="modal-actions">
         <AppButton
-          variant="info"
+          variant="muted"
           ghost
           size="lg"
-          style="flex:1"
+          class="action-nav"
           :style="prevVisible ? {} : { visibility: 'hidden' }"
           @click="goPrev"
         >
@@ -59,22 +60,16 @@
           Préc.
         </AppButton>
         <AppButton
-          v-if="isLastStep"
-          variant="danger"
-          ghost
+          variant="primary"
+          :ghost="!isLastStep"
           size="lg"
-          style="flex:1"
-          @click="closeForm"
+          class="action-save"
+          :class="{ 'action-save--last': isLastStep }"
+          @click="finish(true)"
         >
-          Fermer
+          Enregistrer
         </AppButton>
-        <AppButton
-          v-else
-          variant="info"
-          size="lg"
-          style="flex:1"
-          @click="goNext"
-        >
+        <AppButton v-if="!isLastStep" variant="primary" size="lg" class="action-nav" @click="goNext">
           Suiv.
           <ArrowRight :size="16" />
         </AppButton>
@@ -99,15 +94,18 @@ import StepLocation from './StepLocation.vue'
 import StepTriggers from './StepTriggers.vue'
 import StepNotes from './StepNotes.vue'
 import StepRecap from './StepRecap.vue'
-import { loadDraft, saveDraft, clearDraft, canSaveDraft, loadDraftStep, saveDraftStep } from './draft'
+import { loadDraft, saveDraft, clearDraft, canSaveDraft, loadDraftStep, saveDraftStep, type MigraineDraft } from './draft'
+import type { Migraine } from '../../types/migraine'
 import { useMigrainesStore } from '../../stores/migraines'
 import { useToastStore } from '../../stores/toast'
-import { formatMigraineTitleDate } from '../../utils/date'
+import { formatDateWithYear, formatMigraineTitleDate } from '../../utils/date'
 import { stepMissingCount } from '../../utils/stepValidation'
 import CatalogModal from '../CatalogModal.vue'
+import SoftModeButton from '../SoftModeButton.vue'
+import { useOverlay } from '../../composables/useOverlay'
 
 const props = defineProps<{ editId?: string }>()
-const emit = defineEmits<{ close: []; saved: []; deleted: [] }>()
+const emit = defineEmits<{ close: [] }>()
 const migraines = useMigrainesStore()
 const toastStore = useToastStore()
 
@@ -117,19 +115,16 @@ const stepShortTitles = ['Quand', 'Intensité', 'Médocs', 'Symptômes', 'Zone',
 const stepIcons = [Clock, Gauge, Pill, Heart, Brain, Zap, FileText, CheckSquare]
 
 const stepIndex = ref(props.editId ? steps.length - 1 : loadDraftStep())
-const draft = ref(props.editId ? { ...migraines.getById(props.editId)! } : loadDraft())
+const draft = ref<MigraineDraft>(props.editId ? migraines.getById(props.editId)! : loadDraft())
+const sheetRef = ref<HTMLElement | null>(null)
 
 const showCatalog = ref(false)
 
 const progressPercent = computed(() => ((stepIndex.value + 1) / steps.length) * 100)
 const canSave = computed(() => canSaveDraft(draft.value))
 const modalTitle = computed(() => {
-  const date = draft.value.date
-  if (date) {
-    const suffix = ` du ${formatMigraineTitleDate(date)}`
-    return props.editId ? `Modifier la migraine${suffix}` : `Référencer la migraine${suffix}`
-  }
-  return props.editId ? 'Modifier une migraine' : 'Référencer une migraine'
+  const label = props.editId ? 'Modifier la crise' : 'Nouvelle crise'
+  return draft.value.date ? `${label} · ${formatDateWithYear(draft.value.date)}` : label
 })
 
 const modalBodyRef = ref<HTMLElement | null>(null)
@@ -157,14 +152,90 @@ function onAfterLeave() {
   transitionBodyHeight.value = null
 }
 
-function saveIfPossible() {
-  if (!canSave.value) return
-  migraines.save(draft.value)
+// ─── Enregistrement ─────────────────────────────────────────────────────────
+// Un seul chemin : `persist`. L'identifiant est gardé dès la première fois, une saisie ne crée donc
+// jamais plus d'une crise.
+
+/** État de la crise à l'ouverture, pour « Annuler ». Null s'il s'agit d'une création. */
+const original: Migraine | null = draft.value.id ? (migraines.getById(draft.value.id) ?? null) : null
+
+function content(d: MigraineDraft): string {
+  const { id: _id, ...rest } = d
+  return JSON.stringify(rest)
+}
+
+const initialContent = content(draft.value)
+let savedContent: string | null = original ? initialContent : null
+let engaged = false
+let finished = false
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+function persist() {
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = null
+  if (!canSave.value || content(draft.value) === savedContent) return
+  const saved = migraines.save(JSON.parse(JSON.stringify(draft.value)))
+  savedContent = content(draft.value)
+  draft.value.id = saved.id
+  if (!props.editId) saveDraft(draft.value)
+}
+
+/** Termine la saisie. Sans demande explicite, un formulaire resté intact ne crée rien. */
+function finish(explicit: boolean) {
+  if (finished) return
+  if (explicit || engaged) persist()
+  finished = true
+  // Leur « Annuler » agit sur le formulaire : il ne ferait plus rien une fois celui-ci fermé.
+  toastStore.removeGroup('saisie')
   if (!props.editId) clearDraft()
+  if (draft.value.id) notifySaved(draft.value.id)
+  emit('close')
+}
+
+function notifySaved(id: string) {
+  if (!original) {
+    toastStore.add({
+      type: 'success',
+      message: 'Crise enregistrée',
+      action: { label: 'Annuler', handler: () => migraines.remove(id) },
+    })
+  } else if (savedContent !== initialContent) {
+    toastStore.add({
+      type: 'success',
+      message: 'Crise mise à jour',
+      action: { label: 'Annuler', handler: () => migraines.revertTo(original) },
+    })
+  }
+}
+
+watch(
+  draft,
+  () => {
+    if (finished) return
+    if (content(draft.value) === (savedContent ?? initialContent)) return
+    engaged = true
+    if (!props.editId) saveDraft(draft.value)
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(persist, 500)
+  },
+  { deep: true },
+)
+
+// Fermeture par un autre chemin (navigation) : rien de ce qui a été saisi ne se perd.
+onUnmounted(() => {
+  if (!finished) finish(false)
+})
+
+useOverlay(() => finish(false), sheetRef)
+
+/** Avancer dans les étapes vaut intention d'enregistrer : on peut poser le téléphone à tout moment. */
+function saveProgress() {
+  engaged = true
+  persist()
 }
 
 function goNext() {
-  saveIfPossible()
+  saveProgress()
   const next = nextStepIndex(stepIndex.value, steps.length)
   if (next === stepIndex.value) return
   transitionName.value = 'slide-next'
@@ -173,7 +244,7 @@ function goNext() {
 }
 
 function goPrev() {
-  saveIfPossible()
+  saveProgress()
   const prev = prevStepIndex(stepIndex.value, steps.length)
   if (prev === stepIndex.value) return
   transitionName.value = 'slide-prev'
@@ -183,54 +254,18 @@ function goPrev() {
 
 function goToStep(i: number) {
   if (i === stepIndex.value) return
-  saveIfPossible()
+  saveProgress()
   transitionName.value = i > stepIndex.value ? 'slide-next' : 'slide-prev'
   stepIndex.value = i
   if (!props.editId) saveDraftStep(stepIndex.value)
 }
 
-function closeForm() {
-  saveIfPossible()
-  if (props.editId) emit('saved')
-  else emit('close')
-}
-
-let rangeSwipeBlocked = false
 useSwipe(modalBodyRef, {
-  onSwipeStart(e) {
-    rangeSwipeBlocked = !!(e.target as HTMLElement)?.closest('input[type="range"]')
-  },
   onSwipeEnd(_event, direction) {
-    if (rangeSwipeBlocked || showCatalog.value) return
+    if (showCatalog.value) return
     if (direction === 'left') goNext()
     else if (direction === 'right') goPrev()
   },
-})
-
-watch(draft, (d) => { if (!props.editId) saveDraft(d) }, { deep: true })
-
-let _saveDebounceTimer: ReturnType<typeof setTimeout> | null = null
-
-watch(
-  draft,
-  () => {
-    if (_saveDebounceTimer) clearTimeout(_saveDebounceTimer)
-    _saveDebounceTimer = setTimeout(() => {
-      if (canSave.value) {
-        const saved = migraines.save(draft.value)
-        if (!draft.value.id) draft.value.id = saved.id
-      }
-      _saveDebounceTimer = null
-    }, 1500)
-  },
-  { deep: true },
-)
-
-onUnmounted(() => {
-  if (_saveDebounceTimer) {
-    clearTimeout(_saveDebounceTimer)
-    _saveDebounceTimer = null
-  }
 })
 
 watch(stepIndex, async (i) => {
@@ -239,42 +274,39 @@ watch(stepIndex, async (i) => {
   btn?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
 })
 
-function requestClose() {
-  emit('close')
-}
-
 function executeDelete() {
   if (!props.editId) return
   const snapshot = migraines.getById(props.editId)
   if (!snapshot) return
+  if (saveTimer) clearTimeout(saveTimer)
+  finished = true
+  toastStore.removeGroup('saisie')
   migraines.remove(props.editId)
   toastStore.add({
     type: 'danger',
-    message: `Migraine du ${formatMigraineTitleDate(snapshot.date)} supprimée`,
+    message: `Crise du ${formatMigraineTitleDate(snapshot.date)} supprimée`,
     action: {
       label: 'Annuler',
       handler: () => migraines.restore(snapshot),
     },
   })
-  emit('deleted')
+  emit('close')
 }
 </script>
 
 <style scoped>
+/* Plein écran sur mobile : recouvre l'en-tête de l'app, il n'y a qu'une chose à faire. */
 .modal-backdrop {
   position: fixed;
-  top: 3.5rem;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   background: rgba(0, 0, 0, 0.4);
-  z-index: 30;
+  z-index: 45;
 }
 .modal-sheet {
   background: var(--color-surface);
   width: 100%;
   box-sizing: border-box;
-  height: calc(100dvh - 3.5rem);
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   border-radius: 0;
@@ -292,19 +324,20 @@ function executeDelete() {
   justify-content: space-between;
 }
 .modal-form-title {
-  font-size: 0.7rem;
+  font-size: 0.95rem;
   font-weight: 600;
-  color: var(--color-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  color: var(--color-text);
+  line-height: 2.75rem;
 }
 .modal-header {
   position: relative;
 }
-.modal-close-btn {
+.modal-header-actions {
   position: absolute;
-  top: 0.5rem;
-  right: 0.75rem;
+  top: 0.4rem;
+  right: 0.5rem;
+  display: flex;
+  align-items: center;
 }
 .stepper-nav {
   display: flex;
@@ -313,8 +346,7 @@ function executeDelete() {
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-  padding-right: 2rem;
-  padding-top: 0.4rem;
+
 }
 .stepper-nav::-webkit-scrollbar { display: none; }
 .stepper-btn {
@@ -330,29 +362,21 @@ function executeDelete() {
   cursor: pointer;
   color: var(--color-muted);
   scroll-snap-align: start;
-  min-width: 3rem;
+  min-width: 3.5rem;
+  min-height: 3rem;
   position: relative;
 }
-.step-warning-badge {
+.step-todo-dot {
   position: absolute;
-  top: -0.2rem;
-  right: -0.2rem;
-  background: var(--color-danger);
-  color: white;
-  font-size: 0.4rem;
-  font-weight: 700;
+  top: 0.25rem;
+  right: 0.5rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-radius: 50%;
-  width: 0.65rem;
-  height: 0.65rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  pointer-events: none;
+  border: 1.5px solid var(--color-muted);
 }
 .stepper-btn.past {
-  color: var(--color-accent);
-  opacity: 0.6;
+  color: var(--color-text);
 }
 .stepper-btn.active {
   color: var(--color-accent);
@@ -360,7 +384,7 @@ function executeDelete() {
   background: color-mix(in srgb, var(--color-accent) 10%, transparent);
 }
 .stepper-label {
-  font-size: 0.55rem;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 .progress-bar {
@@ -433,11 +457,26 @@ function executeDelete() {
 }
 /* Le répertoire s'ouvre par-dessus la saisie : il doit recouvrir la feuille, y compris sur desktop. */
 .form-catalog {
+  top: 0;
   z-index: 35;
+}
+.action-nav,
+.action-save {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding-inline: 0.5rem;
+}
+.action-save--last {
+  flex: 2;
+}
+@media (max-width: 1023px) {
+  .form-catalog :deep(.modal-sheet) {
+    height: 100dvh;
+  }
 }
 @media (min-width: 1024px) {
   .modal-backdrop {
-    top: 0;
     display: flex;
     align-items: center;
     justify-content: center;

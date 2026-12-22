@@ -30,10 +30,11 @@ export function toISODate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-export function parseLooseISODate(text: string): string | null {
+export function parseLooseISODate(text: string, today: Date = new Date()): string | null {
   const trimmed = text.trim()
   const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
   const frMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(trimmed)
+  const shortMatch = /^(\d{1,2})\/(\d{1,2})$/.exec(trimmed)
   let year: number, month: number, day: number
   if (isoMatch) {
     year = Number(isoMatch[1])
@@ -43,6 +44,12 @@ export function parseLooseISODate(text: string): string | null {
     day = Number(frMatch[1])
     month = Number(frMatch[2])
     year = Number(frMatch[3])
+  } else if (shortMatch) {
+    // Sans année : la dernière fois que cette date est passée.
+    day = Number(shortMatch[1])
+    month = Number(shortMatch[2])
+    year = today.getFullYear()
+    if (new Date(year, month - 1, day) > today) year--
   } else {
     return null
   }
@@ -95,4 +102,29 @@ export function formatMigraineTitleDate(isoDate: string): string {
   const month = monthsLower[d.getMonth()]
 
   return `${dayAbbrWithDot} ${dayOfMonth} ${month}`
+}
+
+/** "2026-12-21" → "21/12/2026" */
+export function formatDateFr(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-')
+  return d ? `${d}/${m}/${y}` : ''
+}
+
+/** "2026-12-21" → "Lun. 21 déc 2026" */
+export function formatDateWithYear(isoDate: string): string {
+  return isoDate ? `${formatMigraineTitleDate(isoDate)} ${isoDate.slice(0, 4)}` : ''
+}
+
+/** "2026-12" ou "2026-12-21" → "Décembre 2026" */
+export function formatMonth(isoDate: string): string {
+  const label = new Date(isoDate.slice(0, 7) + '-01T00:00:00')
+    .toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
+/** Étiquette d'axe : "2026-12" → "déc", "2026-12-21" → "21/12" */
+export function formatAxisDate(isoDate: string): string {
+  const [, m, d] = isoDate.split('-')
+  if (d) return `${d}/${m}`
+  return ['jan', 'fév', 'mar', 'avr', 'mai', 'juin', 'juil', 'août', 'sep', 'oct', 'nov', 'déc'][Number(m) - 1]
 }

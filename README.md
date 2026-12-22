@@ -12,18 +12,20 @@ Application PWA de suivi personnel des crises de migraine. Fonctionne entièreme
 
 ### Liste des migraines
 
-- Liste chronologique avec recherche par mot-clé et filtre par mois.
+- Liste chronologique groupée par mois, avec recherche par mot-clé et filtre par période.
+- Détection et regroupement des crises enregistrées en double.
 - Édition d'une migraine existante en cliquant dessus.
 
 ### Formulaire de saisie
 
 - Stepper en 8 étapes : Quand, Intensité, Médicaments, Symptômes, Localisation, Déclencheurs, Notes, Récapitulatif.
 - Navigation par boutons ou par swipe gauche/droite.
-- Sauvegarde automatique du brouillon en cours de saisie.
+- « Enregistrer » à chaque étape : une crise se note en deux appuis. La saisie est aussi enregistrée au fil de l'eau.
+- Récapitulatif cliquable pour corriger une rubrique.
 
 ### Réglages
 
-- Thème : Clair, Sombre, Auto (système), Mode Migraine (palette douce, animations désactivées).
+- Thème : Clair, Sombre, Auto (système), Doux (palette apaisée, animations désactivées ; activable en un appui avec le bouton lune).
 - Police : Normale, Lexend, OpenDyslexic.
 - Export / Import des données au format JSON.
 

@@ -23,6 +23,8 @@ export interface Migraine {
   heureFin: string | null
   medocs: MedocPris[]
   intensite: number
+  /** L'intensité n'a pas été choisie, c'est la valeur préremplie. Local à l'appareil, non synchronisé. */
+  intensiteParDefaut?: boolean
   avortee: boolean | 'probable'
   symptomes: CatalogTag[]
   /** @deprecated remplacé par symptomes */

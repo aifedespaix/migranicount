@@ -67,6 +67,7 @@
 import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { Clock } from 'lucide-vue-next'
 import { useMediaQuery } from '@vueuse/core'
+import { pushOverlay } from '../composables/useOverlay'
 import { parseLooseTime } from '../utils/date'
 
 const model = defineModel<string>({ required: true })
@@ -77,6 +78,14 @@ const rootRef = ref<HTMLElement | null>(null)
 const popupRef = ref<HTMLElement | null>(null)
 const textValue = ref(model.value)
 const showPopup = ref(false)
+// Échap et Retour ferment d'abord le sélecteur, pas la fenêtre qui le contient.
+let releaseOverlay: (() => void) | null = null
+watch(showPopup, (open) => {
+  releaseOverlay?.()
+  releaseOverlay = open ? pushOverlay(() => { showPopup.value = false }) : null
+})
+onUnmounted(() => releaseOverlay?.())
+
 const popupStyle = ref({ top: '0px', left: '0px' })
 
 const [initialHour, initialMinute] = model.value.split(':')
@@ -234,7 +243,7 @@ onUnmounted(() => {
 }
 .time-field-popup {
   position: fixed;
-  z-index: 40;
+  z-index: 80;
   background: var(--color-surface);
   border: 1px solid var(--color-muted);
   border-radius: 0.5rem;

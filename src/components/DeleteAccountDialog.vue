@@ -1,9 +1,9 @@
 <template>
   <div class="confirm-backdrop" @click.self="$emit('dismiss')">
-    <div class="confirm-dialog" role="alertdialog" aria-modal="true">
+    <div ref="rootRef" class="confirm-dialog" role="alertdialog" aria-modal="true">
       <h3>Supprimer mon compte</h3>
-      <p>Cette action est irréversible. Toutes vos données seront définitivement effacées.</p>
-      <p class="confirm-instruction">Tapez <strong>SUPPRIMER</strong> pour confirmer :</p>
+      <p>Cette action est irréversible. Toutes tes données seront définitivement effacées.</p>
+      <p class="confirm-instruction">Tape <strong>SUPPRIMER</strong> pour confirmer :</p>
       <input
         v-model="confirmText"
         type="text"
@@ -32,6 +32,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useOverlay } from '../composables/useOverlay'
 
 const props = defineProps<{
   deleting: boolean
@@ -40,7 +41,10 @@ const props = defineProps<{
 
 const confirmText = ref('')
 
-defineEmits<{ confirm: []; cancel: []; dismiss: [] }>()
+const emit = defineEmits<{ confirm: []; cancel: []; dismiss: [] }>()
+
+const rootRef = ref<HTMLElement | null>(null)
+useOverlay(() => { if (!props.deleting) emit('dismiss') }, rootRef)
 </script>
 
 <style scoped>

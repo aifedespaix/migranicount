@@ -1,6 +1,6 @@
 <template>
   <div class="modal-backdrop" @pointerdown.stop>
-    <div class="modal-sheet">
+    <div ref="sheetRef" class="modal-sheet" role="dialog" aria-modal="true" aria-label="Répertoire">
       <header class="modal-header">
         <div class="modal-title-row">
           <span class="modal-form-title">Modifier le répertoire</span>
@@ -625,7 +625,7 @@
           Préc.
         </AppButton>
         <AppButton
-          variant="danger"
+          variant="muted"
           ghost
           size="lg"
           style="flex:1"
@@ -687,6 +687,7 @@ import { periodsOverlap } from "../lib/periodMerge";
 import { todayISO } from "../utils/date";
 import { capitalizeFirstLetter } from "../utils/text";
 import AddMedocModal from "./AddMedocModal.vue";
+import { useOverlay } from "../composables/useOverlay";
 
 const emit = defineEmits<{ close: [] }>();
 
@@ -976,6 +977,9 @@ function requestClose() {
   guardAction(() => emit("close"));
 }
 
+const sheetRef = ref<HTMLElement | null>(null);
+useOverlay(requestClose, sheetRef);
+
 function saveAllPending() {
   if (editingPeriod.value) savePeriod();
   if (editingMedoc.value) saveMedocEdit();
@@ -1095,8 +1099,7 @@ function onUnsavedConfirm() {
   pointer-events: none;
 }
 .stepper-btn.past {
-  color: var(--color-accent);
-  opacity: 0.6;
+  color: var(--color-text);
 }
 .stepper-btn.active {
   color: var(--color-accent);
@@ -1104,7 +1107,7 @@ function onUnsavedConfirm() {
   background: color-mix(in srgb, var(--color-accent) 10%, transparent);
 }
 .stepper-label {
-  font-size: 0.55rem;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 .progress-bar {

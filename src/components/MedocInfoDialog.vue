@@ -1,6 +1,6 @@
 <template>
   <div class="dialog-backdrop">
-    <div class="dialog-card">
+    <div ref="rootRef" class="dialog-card" role="dialog" aria-modal="true" :aria-label="medoc.nom">
       <div class="dialog-header">
         <div class="dialog-icon-wrap">
           <Pill :size="18" />
@@ -41,12 +41,17 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { Pill, Clock, RefreshCw } from 'lucide-vue-next'
 import AppModalCloseBtn from './AppModalCloseBtn.vue'
+import { useOverlay } from '../composables/useOverlay'
 import type { MedocPris } from '../types/migraine'
 
 defineProps<{ medoc: MedocPris }>()
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [] }>()
+
+const rootRef = ref<HTMLElement | null>(null)
+useOverlay(() => emit('close'), rootRef)
 </script>
 
 <style scoped>

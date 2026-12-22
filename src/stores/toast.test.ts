@@ -67,4 +67,20 @@ describe('useToastStore', () => {
     const store = useToastStore()
     expect(() => store.remove('unknown-id')).not.toThrow()
   })
+
+  it('laisse au moins 8 s pour une action', () => {
+    const store = useToastStore()
+    store.add({ message: 'OK', type: 'success', action: { label: 'Annuler', handler: () => {} } })
+    expect(store.toasts[0].duration).toBe(8000)
+  })
+
+  it("runAction n'exécute l'action qu'une fois", () => {
+    const store = useToastStore()
+    let calls = 0
+    const id = store.add({ message: 'OK', type: 'info', action: { label: 'Annuler', handler: () => calls++ } })
+    store.runAction(id)
+    store.runAction(id)
+    expect(calls).toBe(1)
+    expect(store.toasts).toHaveLength(0)
+  })
 })

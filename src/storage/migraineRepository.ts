@@ -457,13 +457,46 @@ export function exportAll(): string {
     migraines: listMigraines(),
     medocsFavoris: listMedocsFavoris(),
     declencheursFavoris: listDeclencheursFavoris(),
+    symptomesCustom: listSymptomesCustom(),
   })
 }
 
-export function importAll(json: string): void {
+interface ExportFile {
+  schemaVersion?: number
+  migraines: Migraine[]
+  medocsFavoris?: MedocFavori[]
+  declencheursFavoris?: CatalogTag[]
+  symptomesCustom?: CatalogTag[]
+}
+
+/** Lit un fichier d'export. Lève une erreur s'il ne contient pas une liste de crises valide. */
+export function parseExport(json: string): ExportFile {
   const data = JSON.parse(json)
-  setJSON(MIGRAINES_KEY, data.migraines ?? [])
-  setJSON(MEDOCS_KEY, data.medocsFavoris ?? [])
-  setJSON(DECLENCHEURS_KEY, data.declencheursFavoris ?? [])
+  const isCrise = (m: any) =>
+    typeof m?.id === 'string' && m.id !== '' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(m.date) &&
+    /^\d{2}:\d{2}$/.test(m.heureDebut)
+  const optionalList = (v: unknown) => v === undefined || Array.isArray(v)
+  if (
+    !Array.isArray(data?.migraines) ||
+    !data.migraines.every(isCrise) ||
+    ![data.medocsFavoris, data.declencheursFavoris, data.symptomesCustom].every(optionalList)
+  ) {
+    throw new Error('INVALID_EXPORT')
+  }
+  return data
+}
+
+/** Remplace les données par celles du fichier. Rien n'est modifié si le fichier est invalide, et une
+ *  liste absente (ancien export) laisse celle de l'appareil intacte. */
+export function importAll(json: string): void {
+  const data = parseExport(json)
+  setJSON(MIGRAINES_KEY, data.migraines)
+  // Une crise récupérée par import n'est plus supprimée : sans ça, la synchronisation l'effacerait.
+  const imported = new Set(data.migraines.map((m) => m.id))
+  setJSON(TOMBSTONES_KEY, listTombstones().filter((t) => t.entityType !== 'migraine' || !imported.has(t.entityId)))
+  if (data.medocsFavoris) setJSON(MEDOCS_KEY, data.medocsFavoris)
+  if (data.declencheursFavoris) setJSON(DECLENCHEURS_KEY, data.declencheursFavoris)
+  if (data.symptomesCustom) setJSON(SYMPTOMES_KEY, data.symptomesCustom)
   setJSON(SCHEMA_VERSION_KEY, data.schemaVersion ?? SCHEMA_VERSION)
 }

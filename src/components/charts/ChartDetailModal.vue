@@ -39,7 +39,7 @@
           <template v-if="chart === 'frequency'">
             <p><strong>Total crises (12 mois) :</strong> {{ frequencyStats.total }}</p>
             <p v-if="frequencyStats.busiestMonth">
-              <strong>Mois le plus chargé :</strong> {{ frequencyStats.busiestMonth.month }} ({{ frequencyStats.busiestMonth.count }} crise(s))
+              <strong>Mois le plus chargé :</strong> {{ formatMonth(frequencyStats.busiestMonth.month) }} ({{ plural(frequencyStats.busiestMonth.count, 'crise') }})
             </p>
             <p v-if="frequencyStats.trendPct !== null">
               <strong>Tendance (3 derniers mois vs 3 précédents) :</strong>
@@ -56,43 +56,43 @@
             <p><strong>Crises sévères (≥7) :</strong> {{ iStats.severeCount }}</p>
           </template>
           <template v-else-if="chart === 'medoc-efficacy'">
-            <p v-if="topMedoc"><strong>Médicament le plus efficace :</strong> {{ topMedoc.nom }} ({{ topMedoc.pctAvortee }}% sur {{ topMedoc.total }} prise(s))</p>
+            <p v-if="topMedoc"><strong>Médicament le plus efficace :</strong> {{ topMedoc.nom }} (crise stoppée net ou probable : {{ topMedoc.pctAvortee }}% sur {{ plural(topMedoc.total, 'crise') }})</p>
             <p v-else>Aucune donnée de médicament disponible.</p>
             <p v-for="r in reliefRanking" :key="r.nom">
               <strong>{{ r.nom }} :</strong> soulagement complet {{ Math.round((r.oui / r.total) * 100) }}%,
-              partiel {{ Math.round((r.partiel / r.total) * 100) }}% (n={{ r.total }} renseignées)
+              partiel {{ Math.round((r.partiel / r.total) * 100) }}% ({{ plural(r.total, 'prise notée', 'prises notées') }})
             </p>
           </template>
           <template v-else-if="chart === 'duration'">
-            <p><strong>Durée moyenne :</strong> {{ formatDuration(dStats.avgMin) }}</p>
-            <p><strong>Durée maximale :</strong> {{ formatDuration(dStats.maxMin) }}</p>
+            <p><strong>Durée moyenne :</strong> {{ dStats.avgMin > 0 ? formatDuration(dStats.avgMin) : '–' }}</p>
+            <p><strong>Durée maximale :</strong> {{ dStats.maxMin > 0 ? formatDuration(dStats.maxMin) : '–' }}</p>
           </template>
           <template v-else-if="chart === 'heatmap'">
             <p><strong>Total crises (12 mois) :</strong> {{ frequencyStats.total }}</p>
             <p v-if="frequencyStats.busiestMonth">
-              <strong>Mois le plus chargé :</strong> {{ frequencyStats.busiestMonth.month }} ({{ frequencyStats.busiestMonth.count }} crise(s))
+              <strong>Mois le plus chargé :</strong> {{ formatMonth(frequencyStats.busiestMonth.month) }} ({{ plural(frequencyStats.busiestMonth.count, 'crise') }})
             </p>
           </template>
           <template v-else-if="chart === 'triggers'">
-            <p v-if="topTrigger"><strong>Déclencheur le plus fréquent :</strong> {{ topTrigger.tag }} ({{ topTrigger.count }} crise(s))</p>
+            <p v-if="topTrigger"><strong>Déclencheur le plus fréquent :</strong> {{ topTrigger.tag }} ({{ plural(topTrigger.count, 'crise') }})</p>
             <p v-else>Aucun déclencheur renseigné pour l'instant.</p>
           </template>
           <template v-else-if="chart === 'symptoms'">
-            <p v-if="topSymptom"><strong>Symptôme le plus fréquent :</strong> {{ topSymptom.tag }} ({{ topSymptom.count }} crise(s))</p>
+            <p v-if="topSymptom"><strong>Symptôme le plus fréquent :</strong> {{ topSymptom.tag }} ({{ plural(topSymptom.count, 'crise') }})</p>
             <p v-else>Aucun symptôme renseigné pour l'instant.</p>
           </template>
           <template v-else-if="chart === 'zones'">
-            <p v-if="topZone"><strong>Zone dominante :</strong> {{ zoneLabels[topZone.zone] }} ({{ topZone.count }} crise(s))</p>
+            <p v-if="topZone"><strong>Zone dominante :</strong> {{ zoneLabels[topZone.zone] }} ({{ plural(topZone.count, 'crise') }})</p>
             <p v-else>Aucune zone renseignée pour l'instant.</p>
           </template>
           <template v-else-if="chart === 'time-patterns'">
-            <p v-if="topHour"><strong>Moment le plus fréquent :</strong> {{ topHour.label }} ({{ topHour.count }} crise(s))</p>
-            <p v-if="topWeekday"><strong>Jour le plus fréquent :</strong> {{ topWeekday.label }} ({{ topWeekday.count }} crise(s))</p>
+            <p v-if="topHour"><strong>Moment le plus fréquent :</strong> {{ topHour.label }} ({{ plural(topHour.count, 'crise') }})</p>
+            <p v-if="topWeekday"><strong>Jour le plus fréquent :</strong> {{ topWeekday.label }} ({{ plural(topWeekday.count, 'crise') }})</p>
           </template>
           <template v-else-if="chart === 'medication'">
             <p><strong>Mois au-dessus du seuil de vigilance (≥8 j) :</strong> {{ overuseMonths }} sur 12</p>
             <p v-if="bestDelay">
-              <strong>Meilleur taux d'avortement :</strong> prise {{ bestDelay.label }} ({{ bestDelay.pct }}% sur {{ bestDelay.total }} crise(s))
+              <strong>Meilleur délai de prise :</strong> {{ bestDelay.label }} après le début (crise stoppée net ou probable : {{ bestDelay.pct }}% sur {{ plural(bestDelay.total, 'crise') }})
             </p>
           </template>
         </div>
@@ -102,7 +102,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import BaseModal from '../BaseModal.vue'
 import TreatmentLegend from './TreatmentLegend.vue'
 import FrequencyChart from './FrequencyChart.vue'
@@ -121,7 +121,8 @@ import {
   weekdayDistribution, medicationDaysPerMonth, abortionRateByDelay, reliefStats,
   type Period, type Zone,
 } from '../../utils/stats'
-import { formatDuration } from '../../utils/date'
+import { formatDuration, formatMonth } from '../../utils/date'
+import { plural } from '../../utils/text'
 import type { Migraine } from '../../types/migraine'
 import type { TreatmentEntry } from '../../utils/treatmentColors'
 
@@ -156,15 +157,15 @@ const title = computed(() => {
   const titles: Record<ChartType, string> = {
     frequency: 'Fréquence des crises',
     intensity: 'Intensité moyenne',
-    'intensity-distribution': 'Distribution des intensités',
-    'medoc-efficacy': 'Efficacité médicaments',
+    'intensity-distribution': 'Répartition des intensités',
+    'medoc-efficacy': 'Efficacité des médicaments',
     duration: 'Durée des crises',
     heatmap: 'Calendrier des crises',
     triggers: 'Déclencheurs',
     symptoms: 'Symptômes',
     zones: 'Zones touchées',
-    'time-patterns': 'Patterns temporels',
-    medication: 'Suivi médicamenteux',
+    'time-patterns': 'Moments et jours',
+    medication: 'Jours avec médicament',
   }
   return titles[props.chart]
 })
@@ -207,12 +208,6 @@ const bestDelay = computed(() => {
   return withData.reduce((max, b) => (b.pct! > max.pct! ? b : max))
 })
 
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') emit('close')
-}
-
-onMounted(() => document.addEventListener('keydown', handleKeydown))
-onUnmounted(() => document.removeEventListener('keydown', handleKeydown))
 </script>
 
 <style scoped>

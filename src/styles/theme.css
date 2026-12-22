@@ -53,6 +53,11 @@
   transition: none !important;
 }
 
+/* Mode doux : l'échelle d'intensité et le logo gardent leur sens, sans couleur vive. */
+[data-theme="migraine"] :is(canvas, .heatmap-cell, .gutter, .intensity-badge, .intensity-btn, .brand-icon) {
+  filter: saturate(0.45) brightness(0.85);
+}
+
 body {
   margin: 0;
   background: var(--color-bg);

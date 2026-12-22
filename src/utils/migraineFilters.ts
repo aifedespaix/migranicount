@@ -17,8 +17,8 @@ function matchesKeyword(migraine: Migraine, keyword: string): boolean {
     ...migraine.declencheurs.map((d) => d.nom),
     zoneLabel(migraine.zone) ?? '',
     ...migraine.symptomes.map((s) => s.nom),
-    intensityLabel(migraine.intensite),
-    migraine.avortee ? 'avortée' : '',
+    migraine.intensiteParDefaut ? '' : intensityLabel(migraine.intensite),
+    migraine.avortee ? 'avortée stoppée net' : '',
   ]
   return haystacks.some((h) => normalize(h).includes(needle))
 }

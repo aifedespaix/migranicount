@@ -7,6 +7,7 @@
         type="button"
         class="pill-btn"
         :class="{ active: model.declencheurs.some((d) => d.id === tag.id) }"
+        :aria-pressed="model.declencheurs.some((d) => d.id === tag.id)"
         @click="toggleTag(tag)"
       >
         {{ tag.nom }}

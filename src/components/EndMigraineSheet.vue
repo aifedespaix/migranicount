@@ -1,6 +1,6 @@
 <template>
   <div class="end-backdrop" @click.self="$emit('close')" @pointerdown.stop @touchstart.stop>
-    <div class="end-sheet" role="dialog" aria-modal="true" aria-labelledby="end-sheet-title">
+    <div ref="sheetRef" class="end-sheet" role="dialog" aria-modal="true" aria-labelledby="end-sheet-title">
       <div class="end-grabber" aria-hidden="true"></div>
       <AppModalCloseBtn class="end-close" @click="$emit('close')" />
       <h3 id="end-sheet-title">Fin de la crise</h3>
@@ -29,7 +29,22 @@
       <div class="end-custom">
         <span class="end-custom-label">Heure de fin</span>
         <TimeField v-model="heure" />
-        <span class="end-duration">Durée : {{ durationLabel }}</span>
+        <span class="end-duration">{{ endUnknown ? 'Durée à renseigner' : `Durée : ${durationText}` }}</span>
+      </div>
+
+      <div v-if="migraine.intensiteParDefaut" class="end-relief">
+        <p class="end-relief-title">Intensité au plus fort (facultatif)</p>
+        <div class="end-intensity" role="group" aria-label="Intensité au plus fort, de 1 à 10">
+          <button
+            v-for="n in 10"
+            :key="n"
+            type="button"
+            class="pill-btn end-level"
+            :class="{ active: intensite === n }"
+            :aria-pressed="intensite === n"
+            @click="intensite = intensite === n ? null : n"
+          >{{ n }}</button>
+        </div>
       </div>
 
       <div v-if="unrated.length" class="end-relief">
@@ -70,8 +85,9 @@ import AppModalCloseBtn from './AppModalCloseBtn.vue'
 import TimeField from './TimeField.vue'
 import { useMigrainesStore } from '../stores/migraines'
 import { useToastStore } from '../stores/toast'
-import { formatDuration, formatMigraineTitleDate, formatRelative, nowHHmm } from '../utils/date'
-import { durationMinutes, quickEndOptions, startedOverADayAgo } from '../utils/ongoing'
+import { formatMigraineTitleDate, formatRelative, nowHHmm } from '../utils/date'
+import { durationLabel, isEndUnknown, quickEndOptions, startedOverADayAgo } from '../utils/ongoing'
+import { useOverlay } from '../composables/useOverlay'
 import type { Migraine, Soulagement } from '../types/migraine'
 
 const props = defineProps<{ migraine: Migraine }>()
@@ -88,7 +104,13 @@ const startLabel = computed(() => {
   const rel = formatRelative(props.migraine.date)
   return rel === "aujourd'hui" || rel === 'hier' ? rel : `le ${formatMigraineTitleDate(props.migraine.date)}`
 })
-const durationLabel = computed(() => formatDuration(durationMinutes(props.migraine.heureDebut, heure.value)))
+const ended = computed(() => ({ heureDebut: props.migraine.heureDebut, heureFin: heure.value }))
+const endUnknown = computed(() => isEndUnknown(ended.value))
+const durationText = computed(() => durationLabel(ended.value))
+const intensite = ref<number | null>(null)
+
+const sheetRef = ref<HTMLElement | null>(null)
+useOverlay(() => emit('close'), sheetRef)
 
 const soulagementOptions: { value: Soulagement; label: string }[] = [
   { value: 'oui', label: 'Oui' },
@@ -103,12 +125,13 @@ function confirm() {
   migraines.save({
     ...snapshot,
     heureFin: heure.value,
+    ...(intensite.value ? { intensite: intensite.value, intensiteParDefaut: undefined } : {}),
     medocs: snapshot.medocs.map((p) => (relief[p.id] ? { ...p, soulagement: relief[p.id] } : p)),
   })
   toastStore.add({
     type: 'success',
-    message: `Crise terminée à ${heure.value} (${durationLabel.value})`,
-    action: { label: 'Annuler', handler: () => migraines.save(snapshot) },
+    message: endUnknown.value ? 'Crise terminée, fin à renseigner' : `Crise terminée à ${heure.value} (${durationText.value})`,
+    action: { label: 'Annuler', handler: () => migraines.revertTo(snapshot) },
   })
   emit('ended')
   emit('close')
@@ -248,8 +271,17 @@ h3 {
   gap: 0.3rem;
   flex-shrink: 0;
 }
+.end-intensity {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.4rem;
+}
+.end-level {
+  min-height: 2.75rem;
+  padding: 0;
+}
 .end-pill {
-  min-height: 2.25rem;
+  min-height: 2.75rem;
   padding: 0.3rem 0.7rem;
 }
 .end-actions {

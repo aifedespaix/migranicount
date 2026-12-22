@@ -10,7 +10,7 @@
         <button
           type="button"
           class="pill-btn"
-          :class="{ active: settings.theme === 'light' }"
+          :class="{ active: !settings.softMode && settings.theme === 'light' }"
           @click="settings.setTheme('light')"
         >
           Clair
@@ -18,7 +18,7 @@
         <button
           type="button"
           class="pill-btn"
-          :class="{ active: settings.theme === 'dark' }"
+          :class="{ active: !settings.softMode && settings.theme === 'dark' }"
           @click="settings.setTheme('dark')"
         >
           Sombre
@@ -26,7 +26,7 @@
         <button
           type="button"
           class="pill-btn"
-          :class="{ active: settings.theme === 'auto' }"
+          :class="{ active: !settings.softMode && settings.theme === 'auto' }"
           @click="settings.setTheme('auto')"
         >
           Auto
@@ -34,12 +34,16 @@
         <button
           type="button"
           class="pill-btn"
-          :class="{ active: settings.theme === 'migraine' }"
+          :class="{ active: settings.resolvedTheme === 'migraine' }"
           @click="settings.setTheme('migraine')"
         >
-          Migraine
+          Doux
         </button>
       </div>
+      <p class="field-hint">
+        « Doux » : couleurs sombres et apaisées, sans animation, pour les moments de crise. Le bouton
+        lune en haut de l'écran l'active en un appui, sur cet appareil seulement.
+      </p>
 
       <p class="field-label">Police</p>
       <div class="font-options">
@@ -95,37 +99,55 @@
       <h2>Données</h2>
       <div class="data-actions">
         <button class="action-btn" @click="doExport">
-          <span>⬇</span> Exporter mes données (JSON)
+          <span aria-hidden="true">⬇</span> Exporter mes données
         </button>
         <label class="action-btn import-label">
-          <span>⬆</span> Importer un fichier
+          <span aria-hidden="true">⬆</span> Importer un fichier
           <input type="file" accept="application/json" class="sr-only" @change="onFileSelected" />
         </label>
+        <p v-if="importError" class="import-error" role="alert">{{ importError }}</p>
       </div>
     </section>
 
     <ConfirmDialog
-      v-if="confirming"
-      title="Remplacer les données ?"
-      message="Importer ce fichier remplacera toutes vos données actuelles. Cette action est irréversible."
-      confirm-label="Oui, remplacer"
+      v-if="pending"
+      title="Remplacer tes données ?"
+      :message="importMessage"
+      confirm-label="Remplacer"
       cancel-label="Annuler"
       @confirm="confirmImport"
-      @cancel="confirming = false"
-      @dismiss="confirming = false"
-    />
+      @cancel="pending = null"
+      @dismiss="pending = null"
+    >
+      <button v-if="migraines.migraines.length" type="button" class="action-btn backup-btn" @click="doExport">
+        <span aria-hidden="true">⬇</span> Sauvegarder d'abord mes données actuelles
+      </button>
+    </ConfirmDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { exportAll, importAll } from '../storage/migraineRepository'
+import { computed, ref } from 'vue'
+import { exportAll, importAll, parseExport } from '../storage/migraineRepository'
 import { useSettingsStore } from '../stores/settings'
+import { useMigrainesStore } from '../stores/migraines'
+import { useAuthStore } from '../stores/auth'
+import { plural } from '../utils/text'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 
 const settings = useSettingsStore()
-const confirming = ref(false)
-const pendingJson = ref<string | null>(null)
+const migraines = useMigrainesStore()
+const auth = useAuthStore()
+const pending = ref<{ json: string; count: number } | null>(null)
+const importError = ref('')
+
+const importMessage = computed(() => {
+  const current = plural(migraines.migraines.length, 'crise actuelle sera remplacée', 'crises actuelles seront remplacées')
+  const cloud = auth.isLoggedIn
+    ? " Ton compte est connecté : les crises déjà présentes dans le cloud reviendront à la prochaine synchronisation, et celles que tu avais supprimées ne seront pas rétablies."
+    : ''
+  return `${current} par ${plural(pending.value?.count ?? 0, 'crise')} du fichier.${cloud}`
+})
 
 function doExport() {
   const json = exportAll()
@@ -138,29 +160,58 @@ function doExport() {
   URL.revokeObjectURL(url)
 }
 
-function onFileSelected(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0]
+const INVALID_FILE =
+  "Ce fichier n'est pas un export Migracount valide. Rien n'a été modifié. Choisis un fichier « migracount-export-….json »."
+
+async function onFileSelected(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  // Permet de choisir à nouveau le même fichier.
+  input.value = ''
   if (!file) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    pendingJson.value = reader.result as string
-    confirming.value = true
+  importError.value = ''
+  try {
+    const json = await file.text()
+    pending.value = { json, count: parseExport(json).migraines.length }
+  } catch {
+    importError.value = INVALID_FILE
   }
-  reader.readAsText(file)
 }
 
 function confirmImport() {
-  if (!pendingJson.value) return
-  importAll(pendingJson.value)
+  if (!pending.value) return
+  importAll(pending.value.json)
   location.reload()
 }
 </script>
 
 <style scoped>
 .settings-view {
-  padding: 1.25rem 1.5rem;
-  max-width: 32rem;
-  margin: 0 auto;
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 1.25rem max(1.5rem, calc(50% - 16rem));
+  text-align: left;
+}
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+  letter-spacing: normal;
+}
+section {
+  margin-bottom: 2rem;
+}
+.import-error {
+  font-size: 0.88rem;
+  color: var(--color-danger);
+}
+.backup-btn {
+  width: 100%;
+  margin-bottom: 1.25rem;
+}
+.import-label:focus-within {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 .font-options {
   display: flex;
@@ -224,7 +275,7 @@ function confirmImport() {
 .field-hint {
   font-size: 0.82rem;
   color: var(--color-muted);
-  margin: -0.25rem 0 0.75rem;
+  margin: 0 0 1rem;
   line-height: 1.4;
 }
 .field-hint a {

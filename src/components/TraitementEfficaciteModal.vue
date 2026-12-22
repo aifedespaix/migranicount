@@ -8,7 +8,7 @@
       <div class="panel-body">
         <p v-if="!results.length" class="empty-state">
           Aucune période de traitement enregistrée.<br />
-          Ajoutez des périodes depuis le répertoire (icône livre).
+          Ajoute des périodes depuis le répertoire (icône livre).
         </p>
 
         <div v-for="r in results" :key="r.medoc" class="result-card">
@@ -118,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from "vue";
+import { computed } from "vue";
 import type { MedocFavori, Migraine } from "../types/migraine";
 import { treatmentEfficacyAnalysis } from "../utils/stats";
 import BaseModal from "./BaseModal.vue";
@@ -128,7 +128,7 @@ const props = defineProps<{
   medocs: MedocFavori[];
 }>();
 
-const emit = defineEmits<{ close: [] }>();
+defineEmits<{ close: [] }>();
 
 const results = computed(() =>
   treatmentEfficacyAnalysis(props.migraines, props.medocs),
@@ -142,11 +142,6 @@ function formatDur(min: number): string {
   return m > 0 ? `${h}h${m.toString().padStart(2, "0")}` : `${h}h`;
 }
 
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === "Escape") emit("close");
-}
-onMounted(() => window.addEventListener("keydown", onKeydown));
-onUnmounted(() => window.removeEventListener("keydown", onKeydown));
 </script>
 
 <style scoped>

@@ -101,4 +101,22 @@ describe('useSettingsStore', () => {
     const reloaded = useSettingsStore()
     expect(reloaded.analyticsEnabled).toBe(false)
   })
+
+  it('le mode doux laisse le thème choisi intact et survit à un rechargement', () => {
+    useSettingsStore().setTheme('dark')
+    useSettingsStore().toggleSoftMode()
+    setActivePinia(createPinia())
+    const store = useSettingsStore()
+    expect(store.resolvedTheme).toBe('migraine')
+    expect(store.theme).toBe('dark')
+    store.toggleSoftMode()
+    expect(store.resolvedTheme).toBe('dark')
+  })
+
+  it('le mode doux résiste à un thème reçu par synchronisation', () => {
+    const store = useSettingsStore()
+    store.toggleSoftMode()
+    store.applyFromSync('light', 'none')
+    expect(store.resolvedTheme).toBe('migraine')
+  })
 })

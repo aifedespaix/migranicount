@@ -151,6 +151,43 @@ describe('exportAll / importAll', () => {
     expect(listMedocsFavoris()).toHaveLength(1)
     expect(listDeclencheursFavoris().map((d) => d.nom)).toEqual(['stress'])
   })
+
+  it('exporte aussi les symptômes personnalisés', () => {
+    addSymptomeCustom('Photophobie')
+    const json = exportAll()
+    localStorage.clear()
+    importAll(json)
+    expect(listSymptomesCustom().map((s) => s.nom)).toEqual(['Photophobie'])
+  })
+
+  it.each(['pas du json', '{}', '{"foo":1}', 'null', '[]', '{"migraines":[{"id":"a"}]}'])(
+    'refuse %s sans toucher aux données',
+    (json) => {
+      saveMigraine({
+        date: '2026-06-24', heureDebut: '08:00', heureFin: null,
+        medocs: [], intensite: 5, avortee: false, symptomes: [], zone: null, declencheurs: [],
+      })
+      expect(() => importAll(json)).toThrow()
+      expect(listMigraines()).toHaveLength(1)
+    },
+  )
+
+  it("un ancien export sans symptômes laisse ceux de l'appareil", () => {
+    addSymptomeCustom('Photophobie')
+    importAll('{"migraines":[]}')
+    expect(listSymptomesCustom()).toHaveLength(1)
+  })
+
+  it('une crise supprimée puis importée n’est plus marquée supprimée', () => {
+    const m = saveMigraine({
+      date: '2026-06-24', heureDebut: '08:00', heureFin: null,
+      medocs: [], intensite: 5, avortee: false, symptomes: [], zone: null, declencheurs: [],
+    })
+    const json = exportAll()
+    deleteMigraine(m.id)
+    importAll(json)
+    expect(listTombstones()).toEqual([])
+  })
 })
 
 describe('updateMedocFavoriDescription', () => {

@@ -11,21 +11,16 @@
     </div>
   </main>
   <BottomNav @add="openForm" :has-draft="hasDraft" />
-  <MigraineFormModal v-if="formOpen" @close="onFormClose" @saved="onFormSaved" />
-  <MigraineFormModal
-    v-if="editId"
-    :edit-id="editId"
-    @close="editId = null"
-    @saved="onEditSaved"
-    @deleted="editId = null"
-  />
+  <MigraineFormModal v-if="formOpen" @close="onFormClose" />
+  <MigraineFormModal v-if="editId" :edit-id="editId" @close="editId = null" />
   <CatalogModal v-if="catalogOpen" @close="catalogOpen = false" />
   <ConfirmDialog
     v-if="showDraftDialog"
-    title="Saisie en cours"
-    message="Vous avez une migraine non enregistrée. Souhaitez-vous reprendre là où vous en étiez, ou commencer une nouvelle saisie ?"
+    title="Reprendre ta saisie ?"
+    message="Ta dernière saisie a été interrompue. Tu peux la reprendre, ou noter une autre crise : ce qui a déjà été enregistré reste dans ta liste."
     confirm-label="Reprendre"
-    cancel-label="Nouvelle saisie"
+    cancel-label="Nouvelle crise"
+    safe
     @confirm="resumeDraft"
     @cancel="startFresh"
     @dismiss="showDraftDialog = false"
@@ -105,17 +100,6 @@ function startFresh() {
   clearDraft()
   hasDraft.value = false
   formOpen.value = true
-}
-
-function onFormSaved() {
-  toastStore.add({ message: 'Migraine enregistrée !', type: 'success' })
-  formOpen.value = false
-  hasDraft.value = false
-}
-
-function onEditSaved() {
-  editId.value = null
-  toastStore.add({ message: 'Migraine mise à jour !', type: 'info' })
 }
 
 function toggleCatalog() {

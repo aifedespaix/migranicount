@@ -9,6 +9,8 @@ import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Tooltip, type
 import { monthlyFrequency, dailyFrequency, weeklyFrequency, type Period } from '../../utils/stats'
 import { useChartThemeColors, withAlpha } from '../../utils/chartTheme'
 import { intensityColor, intensityLabel } from '../../utils/intensity'
+import { plural } from '../../utils/text'
+import { formatAxisDate } from '../../utils/date'
 import type { Migraine } from '../../types/migraine'
 import type { TreatmentEntry } from '../../utils/treatmentColors'
 
@@ -56,21 +58,21 @@ const barItems = computed(() => {
   if (p === 'day') {
     return dailyFrequency(props.migraines).map((d) => ({
       fullDate: d.day,
-      label: d.day.slice(5),
+      label: formatAxisDate(d.day),
       count: d.count,
       intensity: d.maxIntensity,
     }))
   } else if (p === 'week') {
     return weeklyFrequency(props.migraines).map((d) => ({
       fullDate: d.week,
-      label: d.week.slice(5),
+      label: formatAxisDate(d.week),
       count: d.count,
       intensity: d.avgIntensity,
     }))
   } else {
     return monthlyFrequency(props.migraines).map((d) => ({
       fullDate: d.month + '-01',
-      label: d.month.slice(5),
+      label: formatAxisDate(d.month),
       count: d.count,
       intensity: d.avgIntensity,
     }))
@@ -140,7 +142,7 @@ const options = computed(() => ({
           const item = barItems.value[ctx.dataIndex]
           if (!item || item.count === 0) return 'Aucune crise'
           if (isDayView.value) return `${item.intensity}/10 — ${intensityLabel(item.intensity)}`
-          return `${item.count} crise(s) — intensité moy. ${item.intensity}/10`
+          return `${plural(item.count, 'crise')} — intensité moy. ${item.intensity}/10`
         },
       },
     },
@@ -153,7 +155,7 @@ const options = computed(() => ({
     y: {
       beginAtZero: true,
       ...(isDayView.value ? { max: 10 } : {}),
-      ticks: { color: themeColors.muted.value },
+      ticks: { color: themeColors.muted.value, precision: 0 },
       grid: { color: withAlpha(themeColors.muted.value, 0.2) },
     },
   },

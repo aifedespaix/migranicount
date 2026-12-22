@@ -6,6 +6,7 @@
         type="date"
         class="date-field-input date-field-native"
         :value="model"
+        :max="max"
         @change="onNativeChange"
       />
       <button
@@ -60,6 +61,7 @@
                 type="button"
                 class="calendar-cell"
                 :class="{ 'out-of-month': !cell.inCurrentMonth, selected: cell.iso === model, today: cell.iso === todayIso }"
+                :disabled="isTooLate(cell.iso)"
                 @click="selectDay(cell.iso)"
               >
                 {{ cell.day }}
@@ -108,6 +110,7 @@
         </div>
       </Teleport>
     </template>
+    <p v-if="error" class="date-error" role="alert">{{ error }}</p>
   </div>
 </template>
 
@@ -115,17 +118,33 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { CalendarDays } from 'lucide-vue-next'
 import { useMediaQuery } from '@vueuse/core'
+import { pushOverlay } from '../composables/useOverlay'
 import { buildCalendarGrid } from '../utils/calendar'
-import { parseLooseISODate, todayISO } from '../utils/date'
+import { formatDateFr, parseLooseISODate, todayISO } from '../utils/date'
 
 const model = defineModel<string>({ required: true })
+// Dernière date acceptée (AAAA-MM-JJ), par exemple aujourd'hui pour une crise.
+const props = defineProps<{ max?: string }>()
+const error = ref('')
+
+function isTooLate(iso: string): boolean {
+  return !!props.max && iso > props.max
+}
 
 const isMobile = useMediaQuery('(pointer: coarse)')
 
 const rootRef = ref<HTMLElement | null>(null)
 const popupRef = ref<HTMLElement | null>(null)
-const textValue = ref(model.value)
+const textValue = ref(formatDateFr(model.value))
 const showPopup = ref(false)
+// Échap et Retour ferment d'abord le sélecteur, pas la fenêtre qui le contient.
+let releaseOverlay: (() => void) | null = null
+watch(showPopup, (open) => {
+  releaseOverlay?.()
+  releaseOverlay = open ? pushOverlay(() => { showPopup.value = false }) : null
+})
+onUnmounted(() => releaseOverlay?.())
+
 const popupStyle = ref({ top: '0px', left: '0px' })
 const todayIso = todayISO()
 
@@ -149,11 +168,17 @@ const yearRange = computed(() => {
 
 const grid = computed(() => buildCalendarGrid(viewYear.value, viewMonth.value))
 
-watch(model, (v) => { textValue.value = v })
+watch(model, (v) => { textValue.value = formatDateFr(v); error.value = '' })
 
 function onNativeChange(e: Event) {
-  const val = (e.target as HTMLInputElement).value
-  if (val) model.value = val
+  const input = e.target as HTMLInputElement
+  if (input.value && isTooLate(input.value)) {
+    error.value = 'Cette date est dans le futur.'
+    input.value = model.value
+  } else if (input.value) {
+    model.value = input.value
+    error.value = ''
+  }
 }
 
 function updatePopupPosition() {
@@ -176,6 +201,9 @@ function updatePopupPosition() {
 function openPopup() {
   if (showPopup.value) return
   showPopup.value = true
+  const shown = model.value ? new Date(model.value + 'T00:00:00') : new Date()
+  viewYear.value = shown.getFullYear()
+  viewMonth.value = shown.getMonth()
   viewMode.value = 'day'
   updatePopupPosition()
   nextTick(updatePopupPosition)
@@ -210,7 +238,8 @@ function nextMonth() {
 
 function selectDay(iso: string) {
   model.value = iso
-  textValue.value = iso
+  textValue.value = formatDateFr(iso)
+  error.value = ''
   showPopup.value = false
 }
 
@@ -225,13 +254,23 @@ function selectYear(y: number) {
 }
 
 function onBlur() {
-  const parsed = parseLooseISODate(textValue.value)
-  if (parsed) {
-    model.value = parsed
-    textValue.value = parsed
-  } else {
-    textValue.value = model.value
+  if (!textValue.value.trim() || textValue.value === formatDateFr(model.value)) {
+    textValue.value = formatDateFr(model.value)
+    error.value = ''
+    return
   }
+  const parsed = parseLooseISODate(textValue.value)
+  if (parsed && !isTooLate(parsed)) {
+    model.value = parsed
+    textValue.value = formatDateFr(parsed)
+    error.value = ''
+    return
+  }
+  // La saisie refusée est signalée, et la date conservée reste affichée : jamais de remplacement muet.
+  error.value = parsed
+    ? 'Cette date est dans le futur.'
+    : `« ${textValue.value} » n'est pas une date. Exemple : 21/12/2026.`
+  textValue.value = formatDateFr(model.value)
 }
 
 function onEnter() {
@@ -267,6 +306,7 @@ onUnmounted(() => {
 .date-field {
   position: relative;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
 }
@@ -302,9 +342,19 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
 }
+.date-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-danger);
+}
+.calendar-cell:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
 .date-field-popup {
   position: fixed;
-  z-index: 40;
+  z-index: 80;
   background: var(--color-surface);
   border: 1px solid var(--color-muted);
   border-radius: 0.5rem;

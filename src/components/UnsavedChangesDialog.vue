@@ -1,6 +1,6 @@
 <template>
   <div class="unsaved-backdrop" @click.self="$emit('stay')">
-    <div class="unsaved-dialog" role="alertdialog" aria-modal="true">
+    <div ref="rootRef" class="unsaved-dialog" role="alertdialog" aria-modal="true">
       <h3>{{ title }}</h3>
       <p>{{ message }}</p>
       <div class="unsaved-actions">
@@ -13,6 +13,9 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
+import { useOverlay } from '../composables/useOverlay'
+
 defineProps<{
   title: string
   message: string
@@ -20,7 +23,10 @@ defineProps<{
   confirmLabel: string
   discardLabel: string
 }>()
-defineEmits<{ stay: []; confirm: []; discard: [] }>()
+const emit = defineEmits<{ stay: []; confirm: []; discard: [] }>()
+
+const rootRef = ref<HTMLElement | null>(null)
+useOverlay(() => emit('stay'), rootRef)
 </script>
 
 <style scoped>

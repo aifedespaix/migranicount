@@ -1,6 +1,6 @@
 <template>
   <div v-if="ongoing.length" class="ongoing-banner" role="status">
-    <div v-for="m in ongoing" :key="m.id" class="ongoing-row">
+    <div v-for="m in shown" :key="m.id" class="ongoing-row">
       <button type="button" class="ongoing-info" @click="$emit('edit', m.id)" :aria-label="`Compléter la crise ${sinceLabel(m)}`">
         <span class="ongoing-dot" aria-hidden="true"></span>
         <span class="ongoing-text">
@@ -14,14 +14,18 @@
         Terminer
       </button>
     </div>
+    <!-- La liste affiche déjà son propre avis, pour toutes les crises. -->
+    <DuplicatesNotice v-if="route.name !== 'liste'" :migraines="ongoing" />
     <EndMigraineSheet v-if="ending" :migraine="ending" @close="ending = null" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { useNow } from '@vueuse/core'
 import { Check, ChevronRight } from 'lucide-vue-next'
+import DuplicatesNotice from './DuplicatesNotice.vue'
 import EndMigraineSheet from './EndMigraineSheet.vue'
 import { useMigrainesStore } from '../stores/migraines'
 import { formatDuration, formatMigraineTitleDate } from '../utils/date'
@@ -30,11 +34,18 @@ import type { Migraine } from '../types/migraine'
 
 defineEmits<{ edit: [id: string] }>()
 
+const route = useRoute()
 const migraines = useMigrainesStore()
 const now = useNow({ interval: 60_000 })
 const ending = ref<Migraine | null>(null)
 
 const ongoing = computed(() => ongoingMigraines(migraines.migraines))
+// Les copies d'une même crise n'occupent qu'une ligne : elles sont signalées juste en dessous.
+const shown = computed(() =>
+  ongoing.value.filter(
+    (m, i, all) => all.findIndex((o) => o.date === m.date && o.heureDebut === m.heureDebut) === i,
+  ),
+)
 
 function sinceLabel(m: Migraine): string {
   if (startedOverADayAgo(m, now.value)) {

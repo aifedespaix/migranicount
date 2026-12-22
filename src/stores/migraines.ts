@@ -4,6 +4,7 @@ import { listMigraines, saveMigraine, deleteMigraine, getMigraine, recordTombsto
 import { pb } from '../lib/pocketbase'
 import { enqueue } from '../lib/syncOutbox'
 import type { Migraine } from '../types/migraine'
+import type { DuplicateGroup } from '../utils/duplicates'
 
 type MigraineInput = Omit<Migraine, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
 
@@ -33,6 +34,28 @@ export const useMigrainesStore = defineStore('migraines', () => {
     }
   }
 
+  /** Remet une crise existante dans un état antérieur. Passe par `save` pour dater la modification,
+   *  sinon la synchronisation garderait la version annulée. */
+  function revertTo(m: Migraine): void {
+    save({ ...m, notes: m.notes ?? '', intensiteParDefaut: m.intensiteParDefaut })
+  }
+
+  /** Remplace chaque groupe de copies par sa version fusionnée. Renvoie la fonction d'annulation. */
+  function mergeDuplicates(groups: DuplicateGroup[]): () => void {
+    for (const { merged, originals } of groups) {
+      save(merged)
+      for (const m of originals) if (m.id !== merged.id) remove(m.id)
+    }
+    return () => {
+      for (const { merged, originals } of groups) {
+        for (const m of originals) {
+          if (m.id === merged.id) revertTo(m)
+          else restore(m)
+        }
+      }
+    }
+  }
+
   function getById(id: string): Migraine | undefined {
     return getMigraine(id)
   }
@@ -41,5 +64,5 @@ export const useMigrainesStore = defineStore('migraines', () => {
     migraines.value = listMigraines()
   }
 
-  return { migraines, save, remove, restore, getById, refresh }
+  return { migraines, save, remove, restore, revertTo, mergeDuplicates, getById, refresh }
 })

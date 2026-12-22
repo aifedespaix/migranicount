@@ -1,6 +1,6 @@
 <template>
   <div class="base-backdrop" :style="{ '--z': zIndex }" @pointerdown.stop @touchstart.stop>
-    <div class="base-panel">
+    <div ref="rootRef" class="base-panel">
       <AppModalCloseBtn class="base-close" @click="$emit('close')" />
       <slot />
     </div>
@@ -8,10 +8,15 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import AppModalCloseBtn from './AppModalCloseBtn.vue'
+import { useOverlay } from '../composables/useOverlay'
 
 withDefaults(defineProps<{ zIndex?: number }>(), { zIndex: 50 })
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [] }>()
+
+const rootRef = ref<HTMLElement | null>(null)
+useOverlay(() => emit('close'), rootRef)
 </script>
 
 <style scoped>

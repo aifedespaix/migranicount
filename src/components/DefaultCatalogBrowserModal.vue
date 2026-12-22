@@ -1,6 +1,6 @@
 <template>
   <div class="browser-backdrop">
-    <div class="browser-panel">
+    <div ref="panelRef" class="browser-panel" role="dialog" aria-modal="true" aria-label="Catalogue par défaut">
       <header class="browser-header">
         <div class="browser-header-top">
           <span class="browser-title">
@@ -178,6 +178,7 @@ import {
   Clock, CheckCircle, AlertTriangle,
 } from 'lucide-vue-next'
 import AppModalCloseBtn from './AppModalCloseBtn.vue'
+import { useOverlay } from '../composables/useOverlay'
 import { defaultMedications } from '../data/defaultMedications'
 import { useMedocsFavorisStore } from '../stores/medocsFavoris'
 import type { DefaultMedication } from '../data/defaultMedications'
@@ -215,6 +216,8 @@ function posologieText(med: DefaultMedication): string {
   return parts.join(' · ')
 }
 
+const panelRef = ref<HTMLElement | null>(null)
+useOverlay(() => emit('close'), panelRef)
 onMounted(() => searchRef.value?.focus())
 </script>
 

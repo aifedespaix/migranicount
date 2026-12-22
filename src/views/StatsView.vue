@@ -4,7 +4,7 @@
       <h1>{{ homeIntro.title }}</h1>
       <p>{{ homeIntro.paragraph }}</p>
       <button class="cta-btn" @click="emptyStateFormOpen = true">
-        Répertorier une migraine
+        Noter une crise
       </button>
     </div>
 
@@ -18,11 +18,11 @@
         </div>
         <div class="card">
           <strong>Durée moyenne</strong>
-          <span>{{ formatDuration(avgDur.avgMin) }}</span>
+          <span>{{ avgDur.avgMin > 0 ? formatDuration(avgDur.avgMin) : "–" }}</span>
         </div>
         <div class="card">
           <strong>Ce mois-ci</strong>
-          <span>{{ thisMonthCount }} crise(s)</span>
+          <span>{{ plural(thisMonthCount, "crise") }}</span>
         </div>
       </div>
 
@@ -67,12 +67,12 @@
           @click="openDetail('intensity')"
         />
         <StatsButton
-          title="Distribution des intensités"
+          title="Répartition des intensités"
           :facts="distributionFacts"
           @click="openDetail('intensity-distribution')"
         />
         <StatsButton
-          title="Efficacité médicaments"
+          title="Efficacité des médicaments"
           :facts="efficacyFacts"
           @click="openDetail('medoc-efficacy')"
         />
@@ -97,12 +97,12 @@
           @click="openDetail('zones')"
         />
         <StatsButton
-          title="Patterns temporels"
+          title="Moments et jours"
           :facts="timePatternFacts"
           @click="openDetail('time-patterns')"
         />
         <StatsButton
-          title="Suivi médicamenteux"
+          title="Jours avec médicament"
           :facts="medicationFacts"
           @click="openDetail('medication')"
         />
@@ -135,11 +135,7 @@
       @close="traitementEfficaciteOpen = false"
     />
 
-    <MigraineFormModal
-      v-if="emptyStateFormOpen"
-      @close="emptyStateFormOpen = false"
-      @saved="onEmptyStateSaved"
-    />
+    <MigraineFormModal v-if="emptyStateFormOpen" @close="emptyStateFormOpen = false" />
   </div>
 </template>
 
@@ -156,7 +152,6 @@ import TraitementEfficaciteModal from "../components/TraitementEfficaciteModal.v
 import { homeIntro } from "../content/home.mjs";
 import { useMedocsFavorisStore } from "../stores/medocsFavoris";
 import { useMigrainesStore } from "../stores/migraines";
-import { useToastStore } from "../stores/toast";
 import { formatDuration, formatRelative, todayISO } from "../utils/date";
 import {
   buildPerTreatmentTimelines,
@@ -175,6 +170,7 @@ import {
   type Period,
   type Zone,
 } from "../utils/stats";
+import { plural } from "../utils/text";
 import { colorForIndex, type TreatmentEntry } from "../utils/treatmentColors";
 
 type ChartType =
@@ -192,7 +188,6 @@ type ChartType =
 
 const migraines = useMigrainesStore();
 const medocsFavoris = useMedocsFavorisStore();
-const toastStore = useToastStore();
 const period = ref<Period>(defaultPeriod(migraines.migraines));
 const activeDetail = ref<ChartType | null>(null);
 const emptyStateFormOpen = ref(false);
@@ -206,11 +201,6 @@ const periodLabels: Record<Period, string> = {
 
 function openDetail(chart: ChartType) {
   activeDetail.value = chart;
-}
-
-function onEmptyStateSaved() {
-  emptyStateFormOpen.value = false;
-  toastStore.add({ message: "Migraine enregistrée !", type: "success" });
 }
 
 const lastMigraine = computed(
@@ -228,7 +218,7 @@ const iStats = computed(() => intensityStats(migraines.migraines));
 const avgDur = computed(() => durationStats(migraines.migraines));
 
 const intensityFacts = computed(() => [
-  { value: `${iStats.value.avg}/10`, label: "intensité moy." },
+  { value: `${iStats.value.avg}/10`, label: "moyenne" },
   { value: `${iStats.value.max}/10`, label: "max" },
   { value: String(iStats.value.severeCount), label: "crises sévères (≥7)" },
 ]);
@@ -252,14 +242,14 @@ const efficacyFacts = computed(() => {
   const best = efficacyRanking(migraines.migraines)[0];
   return [
     { value: best ? best.nom : "-", label: "plus efficace" },
-    { value: best ? `${best.pctAvortee}%` : "-", label: "taux d'avortivité" },
+    { value: best ? `${best.pctAvortee}%` : "-", label: "crises stoppées net, probables comprises" },
   ];
 });
 
 const durationFacts = computed(() => [
   {
     value: avgDur.value.avgMin > 0 ? formatDuration(avgDur.value.avgMin) : "-",
-    label: "durée moy.",
+    label: "moyenne",
   },
   {
     value: avgDur.value.maxMin > 0 ? formatDuration(avgDur.value.maxMin) : "-",
@@ -271,7 +261,7 @@ const triggerFacts = computed(() => {
   const top = triggerFrequency(migraines.migraines)[0];
   return [
     { value: top ? top.tag : "-", label: "plus fréquent" },
-    { value: top ? String(top.count) : "-", label: "crise(s)" },
+    { value: top ? String(top.count) : "-", label: top && top.count > 1 ? "crises" : "crise" },
   ];
 });
 
@@ -279,7 +269,7 @@ const symptomFacts = computed(() => {
   const top = symptomFrequency(migraines.migraines)[0];
   return [
     { value: top ? top.tag : "-", label: "plus fréquent" },
-    { value: top ? String(top.count) : "-", label: "crise(s)" },
+    { value: top ? String(top.count) : "-", label: top && top.count > 1 ? "crises" : "crise" },
   ];
 });
 
@@ -298,7 +288,7 @@ const zoneFacts = computed(() => {
   const top = withData.reduce((max, z) => (z.count > max.count ? z : max));
   return [
     { value: zoneLabels[top.zone], label: "zone dominante" },
-    { value: String(top.count), label: "crise(s)" },
+    { value: String(top.count), label: top.count > 1 ? "crises" : "crise" },
   ];
 });
 
@@ -323,7 +313,7 @@ const medicationFacts = computed(() => {
   const months = medicationDaysPerMonth(migraines.migraines);
   const current = months[months.length - 1];
   const facts = [
-    { value: String(current?.days ?? 0), label: "jour(s) avec médoc ce mois" },
+    { value: String(current?.days ?? 0), label: (current?.days ?? 0) > 1 ? "jours ce mois-ci" : "jour ce mois-ci" },
   ];
   if ((current?.days ?? 0) >= 8) {
     facts.push({ value: "⚠", label: "seuil de vigilance atteint" });
@@ -366,7 +356,7 @@ const traitementFacts = computed(() => {
     return [
       {
         value: String(medocsFavoris.longTermMeds.length),
-        label: "traitement(s) suivi(s)",
+        label: medocsFavoris.longTermMeds.length > 1 ? "traitements suivis" : "traitement suivi",
       },
     ];
   }
@@ -430,11 +420,9 @@ const traitementFacts = computed(() => {
   gap: 0.2rem;
 }
 .card strong {
-  font-size: 0.7rem;
+  flex: 1;
+  font-size: 0.75rem;
   color: var(--color-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .card span {
   font-size: 0.875rem;
@@ -449,8 +437,9 @@ const traitementFacts = computed(() => {
   flex-shrink: 0;
 }
 .period-btn {
-  padding: 0.35rem 0.85rem;
-  border-radius: 1rem;
+  min-height: 2.75rem;
+  padding: 0.35rem 1rem;
+  border-radius: 1.5rem;
   border: 1px solid var(--color-muted);
   background: none;
   color: var(--color-muted);

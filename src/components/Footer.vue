@@ -8,7 +8,7 @@
       <a href="mailto:aife.contacts@gmail.com">Contact</a>
     </nav>
     <p class="footer-copy">
-      © {{ year }} Migracount — vos données de santé restent sur votre appareil,
+      © {{ year }} Migracount — tes données de santé restent sur ton appareil,
       par défaut.
     </p>
   </footer>

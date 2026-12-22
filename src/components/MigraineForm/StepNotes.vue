@@ -1,12 +1,13 @@
 <template>
   <div class="step">
-    <p class="notes-hint">Notez ce qui pourrait être utile : contexte, ressenti, environnement... Ex : «Journée très stressante» ou «Mauvais sommeil la nuit d'avant»</p>
+    <p class="notes-hint">Note ce qui pourrait être utile : contexte, ressenti, environnement... Ex : «Journée très stressante» ou «Mauvais sommeil la nuit d'avant»</p>
     <textarea
       v-model="model.notes"
       rows="5"
       maxlength="500"
       placeholder="Notes libres (optionnel)"
       class="notes-textarea"
+      aria-label="Notes libres"
     ></textarea>
     <p class="char-counter">{{ (model.notes ?? '').length }} / 500</p>
   </div>

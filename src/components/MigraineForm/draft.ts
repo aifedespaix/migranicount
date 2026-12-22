@@ -1,4 +1,5 @@
 import { getJSON, setJSON } from '../../storage/storage'
+import { getMigraine } from '../../storage/migraineRepository'
 import { todayISO, nowHHmm } from '../../utils/date'
 import type { Migraine } from '../../types/migraine'
 
@@ -14,6 +15,7 @@ export function emptyDraft(): MigraineDraft {
     heureFin: null,
     medocs: [],
     intensite: 5,
+    intensiteParDefaut: true,
     avortee: false,
     symptomes: [],
     zone: null,
@@ -22,8 +24,12 @@ export function emptyDraft(): MigraineDraft {
   }
 }
 
+/** Saisie interrompue. Dès qu'elle est enregistrée, c'est la crise de la liste qui fait foi : elle a
+ *  pu être corrigée ou terminée depuis. */
 export function loadDraft(): MigraineDraft {
-  return getJSON<MigraineDraft>(DRAFT_KEY, emptyDraft())
+  const draft = getJSON<MigraineDraft>(DRAFT_KEY, emptyDraft())
+  if (!draft.id) return draft
+  return getMigraine(draft.id) ?? emptyDraft()
 }
 
 export function saveDraft(d: MigraineDraft): void {
@@ -36,7 +42,10 @@ export function clearDraft(): void {
 }
 
 export function hasSavedDraft(): boolean {
-  return localStorage.getItem('migracount:draft') !== null
+  const draft = getJSON<MigraineDraft | null>(DRAFT_KEY, null)
+  if (!draft) return false
+  // Crise supprimée entre-temps : il n'y a plus rien à reprendre.
+  return !draft.id || getMigraine(draft.id) !== undefined
 }
 
 export function saveDraftStep(index: number): void {

@@ -104,6 +104,15 @@
       >
         <div class="prise-head">
           <span class="prise-nom">{{ p.nom }}</span>
+          <button
+            v-if="p.description || p.posologieParJour || p.intervalleHeures"
+            type="button"
+            class="prise-remove prise-info"
+            :aria-label="`Fiche de ${p.nom}`"
+            @click="infoMedoc = p"
+          >
+            <Info :size="17" />
+          </button>
           <button type="button" class="prise-remove" @click="remove(i)" :aria-label="`Supprimer la prise de ${p.nom}`">
             <Trash2 :size="17" />
           </button>
@@ -118,6 +127,7 @@
               type="button"
               class="pill-btn relief-pill"
               :class="{ active: p.soulagement === s.value }"
+              :aria-pressed="p.soulagement === s.value"
               @click="toggleSoulagement(i, s.value)"
             >{{ s.label }}</button>
           </div>
@@ -134,6 +144,7 @@
           :key="String(o.value)"
           type="button"
           class="segment"
+          :aria-pressed="model.avortee === o.value"
           :class="{ active: model.avortee === o.value }"
           @click="model.avortee = o.value"
         >{{ o.label }}</button>
@@ -144,12 +155,14 @@
       <Settings2 :size="15" />
       Gérer mon répertoire de médicaments
     </button>
+
+    <MedocInfoDialog v-if="infoMedoc" :medoc="infoMedoc" @close="infoMedoc = null" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
-import { Plus, X, Search, Trash2, Settings2 } from 'lucide-vue-next'
+import { Plus, X, Search, Trash2, Settings2, Info } from 'lucide-vue-next'
 import { newId } from '../../utils/uuid'
 import { addMinutesToHHmm, nowHHmm, todayISO } from '../../utils/date'
 import { capitalizeFirstLetter } from '../../utils/text'
@@ -158,6 +171,7 @@ import { useToastStore } from '../../stores/toast'
 import { defaultMedications, type DefaultMedication } from '../../data/defaultMedications'
 import { quickPickMedocs, searchMedocs } from './medocSearch'
 import TimeField from '../TimeField.vue'
+import MedocInfoDialog from '../MedocInfoDialog.vue'
 import type { MigraineDraft } from './draft'
 import type { MedocFavori, MedocPris, Soulagement } from '../../types/migraine'
 
@@ -181,6 +195,7 @@ const query = ref('')
 const searchFocused = ref(false)
 const showAllQuick = ref(false)
 const lastAddedId = ref<string | null>(null)
+const infoMedoc = ref<MedocPris | null>(null)
 
 const quickPicks = computed(() => quickPickMedocs(favoris.favoris))
 const visibleQuickPicks = computed(() =>
@@ -250,6 +265,7 @@ function remove(index: number) {
   toastStore.add({
     type: 'info',
     message: `Prise de ${removed.nom} retirée`,
+    group: 'saisie',
     action: {
       label: 'Annuler',
       handler: () => model.value.medocs.splice(Math.min(index, model.value.medocs.length), 0, removed),
@@ -516,6 +532,9 @@ function toggleSoulagement(index: number, value: Soulagement) {
   color: var(--color-danger);
   cursor: pointer;
   flex-shrink: 0;
+}
+.prise-info {
+  color: var(--color-muted);
 }
 .prise-relief {
   display: flex;

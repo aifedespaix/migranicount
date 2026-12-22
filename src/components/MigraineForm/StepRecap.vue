@@ -1,168 +1,106 @@
 <template>
   <div class="step">
-    <div class="recap-row">
-      <span class="recap-icon">📅</span>
-      <div class="recap-content">
-        <p class="recap-label">Date & durée</p>
-        <p class="recap-value">{{ model.date }} · {{ model.heureDebut }} – {{ model.heureFin ?? 'en cours' }}</p>
-      </div>
-    </div>
+    <button
+      v-for="row in rows"
+      :key="row.label"
+      type="button"
+      class="recap-row recap-btn"
+      @click="$emit('go', row.step)"
+    >
+      <span class="recap-icon" aria-hidden="true">{{ row.icon }}</span>
+      <span class="recap-content">
+        <span class="recap-label">{{ row.label }}</span>
+        <span v-if="row.lines.length" class="recap-value">
+          <span v-if="row.label === 'Intensité'" class="intensity-badge" :style="{ background: intensityColor(model.intensite) }">{{ model.intensite }}</span>
+          <span v-for="(line, i) in row.lines" :key="i" class="recap-line">{{ line }}</span>
+        </span>
+        <span v-else class="recap-add">Ajouter</span>
+      </span>
+      <ChevronRight :size="18" class="recap-chevron" aria-hidden="true" />
+    </button>
 
-    <div class="recap-row">
-      <span class="recap-icon">🎯</span>
-      <div class="recap-content">
-        <p class="recap-label">Intensité</p>
-        <p class="recap-value">
-          <span class="intensity-badge" :style="{ background: intensityColorValue }">{{ model.intensite }}</span>
-          {{ intensityLabelValue }}
-        </p>
-      </div>
-    </div>
-
-    <div class="recap-row" v-if="model.medocs.length">
-      <span class="recap-icon">💊</span>
-      <div class="recap-content">
-        <p class="recap-label">Médicaments</p>
-        <ul class="medoc-recap-list">
-          <li v-for="m in model.medocs" :key="m.id">
-            <button
-              v-if="m.description || m.posologieParJour || m.intervalleHeures"
-              type="button"
-              class="medoc-recap-item medoc-recap-item--clickable"
-              @click="activeMedoc = m"
-            >
-              <span class="medoc-recap-name">{{ m.nom }}</span>
-              <span class="medoc-recap-time">{{ m.heure }}</span>
-              <ChevronRight :size="13" class="medoc-recap-chevron" />
-            </button>
-            <div v-else class="medoc-recap-item medoc-recap-item--plain">
-              <span class="medoc-recap-name">{{ m.nom }}</span>
-              <span class="medoc-recap-time">{{ m.heure }}</span>
-            </div>
-          </li>
-        </ul>
-      </div>
-    </div>
-
-    <div class="recap-row" v-if="hasSymptoms">
-      <span class="recap-icon">🤢</span>
-      <div class="recap-content">
-        <p class="recap-label">Symptômes</p>
-        <div class="pill-group">
-          <span v-if="model.avortee === true" class="pill-btn active">Avortée ✓</span>
-          <span v-else-if="model.avortee === 'probable'" class="pill-btn active" style="background: var(--color-muted)">Avortée (probable)</span>
-          <span v-for="s in model.symptomes" :key="s.id" class="pill-btn">{{ s.nom }}</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="recap-row" v-if="zoneLabelValue">
-      <span class="recap-icon">📍</span>
-      <div class="recap-content">
-        <p class="recap-label">Zone</p>
-        <p class="recap-value">{{ zoneLabelValue }}</p>
-      </div>
-    </div>
-
-    <div class="recap-row" v-if="model.declencheurs.length">
-      <span class="recap-icon">🔥</span>
-      <div class="recap-content">
-        <p class="recap-label">Déclencheurs</p>
-        <div class="pill-group">
-          <span v-for="d in model.declencheurs" :key="d.id" class="pill-btn">{{ d.nom }}</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="recap-row" v-if="model.notes">
-      <span class="recap-icon">📝</span>
-      <div class="recap-content">
-        <p class="recap-label">Notes</p>
-        <p class="recap-value">{{ model.notes }}</p>
-      </div>
-    </div>
-
-    <div v-if="editId" class="recap-delete-zone">
-      <button type="button" class="btn-delete-ghost" @click="$emit('delete')">
-        Supprimer cette migraine
-      </button>
-    </div>
-
-    <MedocInfoDialog v-if="activeMedoc" :medoc="activeMedoc" @close="activeMedoc = null" />
+    <button v-if="editId" type="button" class="btn-delete-ghost" @click="$emit('delete')">
+      Supprimer cette crise
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 import { ChevronRight } from 'lucide-vue-next'
 import { intensityColor, intensityLabel } from '../../utils/intensity'
 import { zoneLabel } from '../../utils/zone'
+import { formatDateWithYear } from '../../utils/date'
+import { durationLabel, isEndUnknown } from '../../utils/ongoing'
 import type { MigraineDraft } from './draft'
-import type { MedocPris } from '../../types/migraine'
-import MedocInfoDialog from '../MedocInfoDialog.vue'
 
 defineProps<{ editId?: string }>()
-defineEmits<{ delete: [] }>()
+defineEmits<{ go: [step: number]; delete: [] }>()
 
 const model = defineModel<MigraineDraft>({ required: true })
 
-const intensityColorValue = computed(() => intensityColor(model.value.intensite))
-const intensityLabelValue = computed(() => intensityLabel(model.value.intensite))
-const zoneLabelValue = computed(() => zoneLabel(model.value.zone))
-const hasSymptoms = computed(
-  () => model.value.avortee || model.value.symptomes.length > 0
-)
+interface RecapRow {
+  step: number
+  icon: string
+  label: string
+  lines: string[]
+}
 
-const activeMedoc = ref<MedocPris | null>(null)
+const rows = computed<RecapRow[]>(() => {
+  const m = model.value
+  const zone = zoneLabel(m.zone)
+  const horaires =
+    m.heureFin === null || isEndUnknown(m)
+      ? `Début ${m.heureDebut} · ${durationLabel(m)}`
+      : `${m.heureDebut} – ${m.heureFin} · ${durationLabel(m)}`
+  const medocs = m.medocs.map((p) => `${p.nom} · ${p.heure}`)
+  if (m.avortee) medocs.push(m.avortee === true ? 'Crise stoppée net' : 'Crise stoppée net (probable)')
+
+  return [
+    { step: 0, icon: '📅', label: 'Date et durée', lines: [formatDateWithYear(m.date), horaires] },
+    { step: 1, icon: '🎯', label: 'Intensité', lines: m.intensiteParDefaut ? [] : [intensityLabel(m.intensite)] },
+    { step: 2, icon: '💊', label: 'Médicaments', lines: medocs },
+    { step: 3, icon: '🤢', label: 'Symptômes', lines: m.symptomes.length ? [m.symptomes.map((s) => s.nom).join(', ')] : [] },
+    { step: 4, icon: '📍', label: 'Zone', lines: zone ? [zone] : [] },
+    { step: 5, icon: '🔥', label: 'Déclencheurs', lines: m.declencheurs.length ? [m.declencheurs.map((d) => d.nom).join(', ')] : [] },
+    { step: 6, icon: '📝', label: 'Notes', lines: m.notes ? [m.notes] : [] },
+  ]
+})
 </script>
 
 <style scoped>
-.medoc-recap-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.medoc-recap-item {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
+.recap-btn {
   width: 100%;
+  min-height: 3.25rem;
+  align-items: center;
+  border: 1px solid transparent;
+  color: var(--color-text);
   font: inherit;
   text-align: left;
-}
-.medoc-recap-item--clickable {
-  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-accent) 25%, transparent);
-  border-radius: 0.4rem;
-  padding: 0.35rem 0.5rem;
   cursor: pointer;
-  color: var(--color-text);
-  transition: background 0.12s;
 }
-.medoc-recap-item--clickable:active {
-  background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+.recap-btn:hover {
+  border-color: var(--color-accent);
 }
-.medoc-recap-item--plain {
-  padding: 0.1rem 0;
-  color: var(--color-text);
-  opacity: 0.85;
-  background: none;
-  border: none;
+.recap-content,
+.recap-label,
+.recap-line {
+  display: block;
 }
-.medoc-recap-name {
-  flex: 1;
-  font-size: 0.85rem;
+.recap-value {
+  display: block;
+  overflow-wrap: anywhere;
 }
-.medoc-recap-time {
-  font-size: 0.75rem;
-  color: var(--color-muted);
-  white-space: nowrap;
+.recap-value:has(.intensity-badge) {
+  display: flex;
+  align-items: center;
 }
-.medoc-recap-chevron {
+.recap-add {
+  font-size: 0.95rem;
   color: var(--color-accent);
+}
+.recap-chevron {
+  color: var(--color-muted);
   flex-shrink: 0;
 }
 .intensity-badge {

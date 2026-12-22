@@ -7,7 +7,8 @@
         type="button"
         class="pill-btn"
         :class="{ active: model.zone === opt }"
-        @click="model.zone = opt"
+        :aria-pressed="model.zone === opt"
+        @click="model.zone = model.zone === opt ? null : opt"
       >
         {{ labels[opt] }}
       </button>

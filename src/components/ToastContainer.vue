@@ -17,7 +17,7 @@
             v-if="t.action"
             type="button"
             class="toast-action-btn"
-            @click="t.action!.handler()"
+            @click="toast.runAction(t.id)"
           >{{ t.action.label }}</button>
           <button
             type="button"
@@ -49,7 +49,7 @@ const timers = new Map<string, { startTime: number; remaining: number; timeoutId
 
 function typeIcon(type: ToastType): string {
   if (type === 'success') return '✓'
-  if (type === 'danger') return '🗑'
+  if (type === 'danger') return '!'
   if (type === 'info') return '✎'
   return '⏳'
 }
@@ -104,7 +104,7 @@ onUnmounted(() => {
 <style scoped>
 .toast-container {
   position: fixed;
-  top: 4.5rem;
+  bottom: calc(5rem + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;

@@ -7,6 +7,7 @@
         type="button"
         class="pill-btn"
         :class="{ active: model.symptomes.some((s) => s.id === tag.id) }"
+        :aria-pressed="model.symptomes.some((s) => s.id === tag.id)"
         @click="toggleSymptome(tag)"
       >
         {{ tag.nom }}

@@ -11,6 +11,8 @@ interface SettingsState {
   theme: ThemeChoice
   dyslexicFont: FontChoice
   analyticsEnabled: boolean
+  /** Mode doux temporaire : propre à l'appareil, il laisse le thème choisi intact. */
+  softMode?: boolean
 }
 
 const STORAGE_KEY = 'settings'
@@ -22,6 +24,8 @@ export const useSettingsStore = defineStore('settings', () => {
   const theme = ref<ThemeChoice>(initial.theme)
   const dyslexicFont = ref<FontChoice>(initial.dyslexicFont)
   const analyticsEnabled = ref<boolean>(initial.analyticsEnabled ?? true)
+
+  const softMode = ref<boolean>(initial.softMode ?? false)
 
   const systemPrefersDark = ref(
     typeof window !== 'undefined' && window.matchMedia
@@ -37,7 +41,7 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   const resolvedTheme = computed<'light' | 'dark' | 'migraine'>(() =>
-    theme.value === 'auto' ? (systemPrefersDark.value ? 'dark' : 'light') : theme.value
+    softMode.value ? 'migraine' : theme.value === 'auto' ? (systemPrefersDark.value ? 'dark' : 'light') : theme.value
   )
 
   watchEffect(
@@ -54,14 +58,27 @@ export const useSettingsStore = defineStore('settings', () => {
   )
 
   function persist(): void {
-    setJSON(STORAGE_KEY, { theme: theme.value, dyslexicFont: dyslexicFont.value, analyticsEnabled: analyticsEnabled.value })
+    setJSON(STORAGE_KEY, { theme: theme.value, dyslexicFont: dyslexicFont.value, analyticsEnabled: analyticsEnabled.value, softMode: softMode.value })
   }
 
   function setTheme(t: ThemeChoice): void {
     theme.value = t
+    softMode.value = false
     persist()
     if (pb.authStore.isValid) {
       enqueue({ type: 'preferences-patch', patch: { theme: t } })
+    }
+  }
+
+  function toggleSoftMode(): void {
+    if (resolvedTheme.value !== 'migraine') {
+      softMode.value = true
+      persist()
+    } else if (theme.value === 'migraine') {
+      setTheme('auto')
+    } else {
+      softMode.value = false
+      persist()
     }
   }
 
@@ -84,5 +101,5 @@ export const useSettingsStore = defineStore('settings', () => {
     persist()
   }
 
-  return { theme, dyslexicFont, analyticsEnabled, resolvedTheme, setTheme, setDyslexicFont, setAnalyticsEnabled, applyFromSync }
+  return { theme, softMode, dyslexicFont, analyticsEnabled, resolvedTheme, setTheme, toggleSoftMode, setDyslexicFont, setAnalyticsEnabled, applyFromSync }
 })

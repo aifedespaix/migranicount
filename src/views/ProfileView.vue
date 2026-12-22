@@ -57,7 +57,7 @@
     <ConfirmDialog
       v-if="showLogoutDialog"
       title="Se déconnecter"
-      message="Êtes-vous sûr de vouloir vous déconnecter ? Vous perdrez la synchronisation avec le serveur."
+      message="Tes données restent sur cet appareil, mais elles ne seront plus synchronisées."
       confirm-label="Se déconnecter"
       cancel-label="Annuler"
       @confirm="handleLogout"
@@ -68,7 +68,7 @@
     <ConfirmDialog
       v-if="showDeleteStep1"
       title="Supprimer mon compte ?"
-      message="Cette action supprimera définitivement toutes vos données et votre compte. Cette opération est irréversible."
+      message="Cette action supprimera définitivement toutes tes données et ton compte. Cette opération est irréversible."
       confirm-label="Continuer"
       cancel-label="Annuler"
       @confirm="showDeleteStep1 = false; showDeleteStep2 = true"
@@ -151,9 +151,9 @@ async function handleDeleteAccount() {
     router.push({ name: 'stats' })
   } catch (e) {
     if (e instanceof Error && e.message === 'DATA_CLEARED_BUT_ACCOUNT_REMAINS') {
-      deleteError.value = 'Vos données ont été effacées mais la suppression du compte a échoué. Contactez le support.'
+      deleteError.value = 'Tes données ont été effacées mais la suppression du compte a échoué. Contacte le support.'
     } else {
-      deleteError.value = 'Une erreur est survenue. Veuillez réessayer.'
+      deleteError.value = 'Une erreur est survenue. Réessaie.'
     }
   } finally {
     deletingAccount.value = false

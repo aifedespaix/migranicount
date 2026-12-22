@@ -8,6 +8,7 @@ import { Line } from 'vue-chartjs'
 import { Chart as ChartJS, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Legend, type Plugin } from 'chart.js'
 import { averageIntensityByMonth, averageIntensityByDay, averageIntensityByWeek, type Period } from '../../utils/stats'
 import { useChartThemeColors, withAlpha } from '../../utils/chartTheme'
+import { formatAxisDate } from '../../utils/date'
 import type { Migraine } from '../../types/migraine'
 import type { TreatmentEntry } from '../../utils/treatmentColors'
 
@@ -87,11 +88,11 @@ const chartData = computed(() => {
   const p = props.period ?? 'month'
   let items: { label: string; avg: number | null }[]
   if (p === 'day') {
-    items = averageIntensityByDay(props.migraines).map((d) => ({ label: d.day.slice(5), avg: d.avg }))
+    items = averageIntensityByDay(props.migraines).map((d) => ({ label: formatAxisDate(d.day), avg: d.avg }))
   } else if (p === 'week') {
-    items = averageIntensityByWeek(props.migraines).map((d) => ({ label: d.week.slice(5), avg: d.avg }))
+    items = averageIntensityByWeek(props.migraines).map((d) => ({ label: formatAxisDate(d.week), avg: d.avg }))
   } else {
-    items = averageIntensityByMonth(props.migraines).map((d) => ({ label: d.month.slice(5), avg: d.avg }))
+    items = averageIntensityByMonth(props.migraines).map((d) => ({ label: formatAxisDate(d.month), avg: d.avg }))
   }
   return {
     labels: items.map((d) => d.label),

@@ -28,6 +28,7 @@
           <BookOpen :size="18" />
         </button>
       </AppTooltip>
+      <SoftModeButton />
       <AppTooltip content="Réglages" placement="bottom">
         <button
           type="button"
@@ -62,6 +63,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { BookOpen, BarChart2, List, Settings as SettingsIcon, Download } from 'lucide-vue-next'
 import AuthButton from './AuthButton.vue'
 import AppTooltip from './AppTooltip.vue'
+import SoftModeButton from './SoftModeButton.vue'
 import { usePwaInstall } from '../composables/usePwaInstall'
 
 const props = defineProps<{ hasDraft?: boolean; isCatalogOpen?: boolean }>()
@@ -140,7 +142,9 @@ const { canInstall, install } = usePwaInstall()
   border: none;
   color: var(--color-muted);
   cursor: pointer;
-  padding: 0.5rem;
+  padding: 0;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -166,6 +170,11 @@ const { canInstall, install } = usePwaInstall()
 }
 .add-btn--resume {
   background: var(--color-info);
+}
+/* Place pour quatre cibles de 44 px : le logo suffit à identifier l'app. */
+@media (max-width: 479px) {
+  .brand-name { display: none; }
+  .header-actions { gap: 0; }
 }
 @media (min-width: 1024px) {
   .header-links { display: flex; }

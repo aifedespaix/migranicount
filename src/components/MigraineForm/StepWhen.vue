@@ -3,7 +3,7 @@
     <div class="when-block">
       <span class="when-label">Date</span>
       <div class="when-row">
-        <DateField v-model="model.date" />
+        <DateField v-model="model.date" :max="today" />
         <button type="button" class="pill-btn quick-pill" :class="{ active: model.date === today }" @click="model.date = today">
           Aujourd'hui
         </button>
@@ -51,24 +51,28 @@
       <div class="when-row">
         <TimeField v-model="heureFinModel" />
         <button type="button" class="pill-btn quick-pill" @click="model.heureFin = nowHHmm()">Maintenant</button>
-        <span class="when-duration">Durée : {{ durationLabel }}</span>
+        <span v-if="!isEndUnknown(model)" class="when-duration">Durée : {{ durationLabel(model) }}</span>
       </div>
+      <p v-if="isEndUnknown(model)" class="when-hint">
+        Indique l'heure de fin pour connaître la durée. Sinon, elle restera « à renseigner ».
+      </p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import DateField from '../DateField.vue'
 import TimeField from '../TimeField.vue'
-import { formatDuration, nowHHmm, toISODate, todayISO } from '../../utils/date'
-import { durationMinutes } from '../../utils/ongoing'
+import { nowHHmm, toISODate, todayISO } from '../../utils/date'
+import { durationLabel, isEndUnknown } from '../../utils/ongoing'
 import type { MigraineDraft } from './draft'
 
 const model = defineModel<MigraineDraft>({ required: true })
 
 const today = todayISO()
-const yesterday = toISODate(new Date(Date.now() - 86400000))
+const now = new Date()
+const yesterday = toISODate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
 
 const heureFinModel = computed({
   get: () => model.value.heureFin ?? '',
@@ -77,13 +81,18 @@ const heureFinModel = computed({
   },
 })
 
-const durationLabel = computed(() =>
-  model.value.heureFin ? formatDuration(durationMinutes(model.value.heureDebut, model.value.heureFin)) : '',
+// Tant que la fin n'est pas renseignée (égale au début), elle suit le début : corriger l'heure de
+// début ne doit pas fabriquer une durée.
+watch(
+  () => model.value.heureDebut,
+  (debut, previous) => {
+    if (model.value.heureFin === previous) model.value.heureFin = debut
+  },
 )
 
 function markEnded() {
   if (model.value.heureFin !== null) return
-  // Crise du jour : elle vient sans doute de se terminer. Sinon on part du début, à ajuster.
+  // Crise du jour : elle vient sans doute de se terminer. Sinon la fin reste à renseigner.
   model.value.heureFin = model.value.date === today ? nowHHmm() : model.value.heureDebut
 }
 </script>

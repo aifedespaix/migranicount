@@ -7,11 +7,11 @@
       </div>
       <p class="medication-note">
         Au-delà de 8 jours de prise par mois (ligne pointillée), le risque de
-        céphalée par abus médicamenteux augmente — parlez-en à votre médecin.
+        céphalée par abus médicamenteux augmente — parles-en à ton médecin.
       </p>
     </div>
     <div class="medication-block">
-      <h3>Taux d'avortement selon le délai de prise</h3>
+      <h3>Crises stoppées net (ou probablement) selon le délai de prise</h3>
       <div class="medication-chart">
         <Bar :data="delayData" :options="delayOptions" />
       </div>
@@ -25,6 +25,8 @@ import { Bar } from 'vue-chartjs'
 import { Chart as ChartJS, BarElement, CategoryScale, LinearScale, Tooltip, type Plugin } from 'chart.js'
 import { medicationDaysPerMonth, abortionRateByDelay } from '../../utils/stats'
 import { useChartThemeColors, withAlpha } from '../../utils/chartTheme'
+import { plural } from '../../utils/text'
+import { formatAxisDate } from '../../utils/date'
 import type { Migraine } from '../../types/migraine'
 
 const OVERUSE_WARNING = 8
@@ -63,7 +65,7 @@ const themeColors = useChartThemeColors()
 const daysItems = computed(() => medicationDaysPerMonth(props.migraines))
 
 const daysData = computed(() => ({
-  labels: daysItems.value.map((d) => d.month.slice(5)),
+  labels: daysItems.value.map((d) => formatAxisDate(d.month)),
   datasets: [{
     label: 'Jours avec médicament',
     data: daysItems.value.map((d) => d.days),
@@ -86,7 +88,7 @@ const daysOptions = computed(() => ({
           const d = daysItems.value[ctx.dataIndex]
           if (!d) return ''
           const suffix = d.days >= OVERUSE_DANGER ? ' — seuil critique dépassé' : d.days >= OVERUSE_WARNING ? ' — seuil de vigilance atteint' : ''
-          return `${d.days} jour(s) avec prise${suffix}`
+          return `${plural(d.days, 'jour')} avec prise${suffix}`
         },
       },
     },
@@ -110,7 +112,7 @@ const delayItems = computed(() => abortionRateByDelay(props.migraines))
 const delayData = computed(() => ({
   labels: delayItems.value.map((d) => d.label),
   datasets: [{
-    label: '% avortée',
+    label: '% stoppées net',
     data: delayItems.value.map((d) => d.pct),
     backgroundColor: themeColors.accent.value,
     borderRadius: 4,
@@ -127,7 +129,7 @@ const delayOptions = computed(() => ({
         label: (ctx: { dataIndex: number }) => {
           const d = delayItems.value[ctx.dataIndex]
           if (!d || d.pct === null) return 'Aucune donnée'
-          return `${d.avortee} avortée(s) / ${d.total} crise(s) (${d.pct}%)`
+          return `${d.avortee} sur ${plural(d.total, 'crise')} (${d.pct}%)`
         },
       },
     },

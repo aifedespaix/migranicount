@@ -135,7 +135,7 @@ export function useSync() {
       }
       if (failedSteps.length > 0) {
         toastStore.add({
-          message: `Échec de synchronisation (${failedSteps.join(', ')}). Réessayez plus tard.`,
+          message: `Échec de synchronisation (${failedSteps.join(', ')}). Réessaie plus tard.`,
           type: 'danger',
         })
       }

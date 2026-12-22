@@ -1,20 +1,24 @@
 <template>
-  <li class="migraine-card" @click="$emit('click')">
+  <li class="migraine-card">
     <div class="gutter" :style="{ background: intensityColorValue }"></div>
     <div class="card-body">
       <div class="card-header">
-        <span class="date">{{ formatRelative(migraine.date) }}</span>
+        <button type="button" class="date" :aria-label="`Ouvrir la crise du ${dateLabel}, ${migraine.heureDebut}`" @click="$emit('click')">
+          {{ dateLabel }}
+          <span v-if="recent" class="date-relative">{{ recent }}</span>
+        </button>
         <div class="header-right">
           <span class="time">{{ migraine.heureDebut }}</span>
-          <span class="intensity-badge" :style="{ background: intensityColorValue }">{{ migraine.intensite }}/10</span>
+          <span v-if="migraine.intensiteParDefaut" class="intensity-none">intensité non notée</span>
+          <span v-else class="intensity-badge" :style="{ background: intensityColorValue }">{{ migraine.intensite }}/10</span>
         </div>
       </div>
 
       <div class="card-duration">
         <span v-if="!migraine.heureFin" class="badge-ongoing">En cours</span>
-        <span v-else class="duration">{{ durationLabel }}</span>
-        <span v-if="migraine.avortee" class="badge-avortee">Avortée</span>
-        <button v-if="!migraine.heureFin" type="button" class="end-btn" @click.stop="$emit('end')">
+        <span v-else class="duration">{{ durationLabel(migraine) }}</span>
+        <span v-if="migraine.avortee" class="badge-avortee">{{ migraine.avortee === true ? 'Stoppée net' : 'Stoppée net (probable)' }}</span>
+        <button v-if="!migraine.heureFin" type="button" class="end-btn" @click="$emit('end')">
           <Check :size="14" />
           Terminer
         </button>
@@ -51,24 +55,28 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { formatRelative, formatDuration } from '../utils/date'
+import { formatDateWithYear, formatRelative, toISODate } from '../utils/date'
 import type { Migraine } from '../types/migraine'
 import { intensityColor as intensityColorFn } from '../utils/intensity'
 import { zoneLabel as zoneLabelFn } from '../utils/zone'
-import { stepMissingCount } from '../utils/stepValidation'
+import { isEndMissing, stepMissingCount } from '../utils/stepValidation'
 import { AlertCircle, Check } from 'lucide-vue-next'
-import { durationMinutes } from '../utils/ongoing'
+import { durationLabel } from '../utils/ongoing'
 import AppTooltip from './AppTooltip.vue'
 
 const props = defineProps<{ migraine: Migraine }>()
 defineEmits<{ click: []; end: [] }>()
 
-const durationLabel = computed(() => {
-  if (!props.migraine.heureFin) return 'En cours'
-  return formatDuration(durationMinutes(props.migraine.heureDebut, props.migraine.heureFin))
+const dateLabel = computed(() => formatDateWithYear(props.migraine.date))
+const recent = computed(() => {
+  const now = new Date()
+  const yesterday = toISODate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+  return props.migraine.date >= yesterday ? formatRelative(props.migraine.date) : ''
 })
 
-const intensityColorValue = computed(() => intensityColorFn(props.migraine.intensite))
+const intensityColorValue = computed(() =>
+  props.migraine.intensiteParDefaut ? 'var(--color-muted)' : intensityColorFn(props.migraine.intensite),
+)
 const zoneLabel = computed(() => zoneLabelFn(props.migraine.zone))
 
 const missingCount = computed(() =>
@@ -77,14 +85,16 @@ const missingCount = computed(() =>
 
 const incompleteTooltip = computed(() => {
   const parts = []
-  if (stepMissingCount(0, props.migraine) > 0) parts.push('heure de fin manquante')
+  if (isEndMissing(props.migraine)) parts.push('heure de fin à renseigner')
   if (stepMissingCount(4, props.migraine) > 0) parts.push('zone non renseignée')
-  return 'Saisie incomplète : ' + parts.join(', ')
+  return 'À compléter : ' + parts.join(', ')
 })
 </script>
 
 <style scoped>
 .migraine-card {
+  position: relative;
+  text-align: left;
   background: var(--color-surface);
   border-radius: 0.75rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
@@ -118,8 +128,38 @@ const incompleteTooltip = computed(() => {
   gap: 0.5rem;
 }
 .date {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--color-text);
+  font: inherit;
   font-weight: 700;
   font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+/* Le bouton de la date s'étend à toute la carte ; « Terminer » et l'infobulle restent au-dessus. */
+.date::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 0.75rem;
+}
+.date:focus-visible::after {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+.end-btn,
+.card-incomplete :deep(*) {
+  position: relative;
+  z-index: 1;
+}
+.date-relative,
+.intensity-none {
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: var(--color-muted);
 }
 .header-right {
   display: flex;
@@ -161,7 +201,7 @@ const incompleteTooltip = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0 0.85rem;
   border-radius: 1.5rem;
   border: 1px solid var(--color-accent);
@@ -173,11 +213,11 @@ const incompleteTooltip = computed(() => {
   cursor: pointer;
 }
 .badge-avortee {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   padding: 0.1rem 0.45rem;
   border-radius: 1rem;
-  background: var(--color-danger);
-  color: white;
+  background: var(--color-success);
+  color: var(--color-success-contrast);
   font-weight: 600;
 }
 .card-details {
@@ -208,7 +248,7 @@ const incompleteTooltip = computed(() => {
   gap: 0.25rem;
 }
 .pill {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   padding: 0.1rem 0.4rem;
   border-radius: 1rem;
   background: var(--color-bg);
@@ -224,14 +264,14 @@ const incompleteTooltip = computed(() => {
   margin-top: 0.1rem;
 }
 .footer-tag {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   color: var(--color-muted);
   padding: 0.1rem 0.4rem;
   border-radius: 1rem;
   background: var(--color-bg);
 }
 .footer-more {
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   color: var(--color-muted);
 }
 .card-incomplete {

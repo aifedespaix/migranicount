@@ -40,7 +40,7 @@
   <ConfirmDialog
     v-if="showLogoutDialog"
     title="Se déconnecter"
-    message="Êtes-vous sûr de vouloir vous déconnecter ? Vous perdrez la synchronisation avec le serveur."
+    message="Tes données restent sur cet appareil, mais elles ne seront plus synchronisées."
     confirm-label="Se déconnecter"
     cancel-label="Annuler"
     @confirm="confirmLogout"
