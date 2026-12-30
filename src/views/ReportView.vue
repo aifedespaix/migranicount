@@ -7,11 +7,7 @@
     <div v-else class="prep">
       <p class="intro">Choisis ce que ton médecin verra, puis montre-lui ton téléphone ou donne-lui le PDF.</p>
 
-      <div class="range" role="radiogroup" aria-label="Période du bilan">
-        <label v-for="m in ([3, 6, 12] as const)" :key="m" :class="{ active: options.months === m }">
-          <input v-model="options.months" type="radio" name="report-months" :value="m" />{{ m }} mois
-        </label>
-      </div>
+      <PeriodPicker v-model="options.months" v-model:from="options.from" name="report-months" label="Période du bilan" :options="PERIODS" />
       <p class="hint">{{ periodText(report) }}, {{ countsText(report) }}.</p>
 
       <section class="card">
@@ -57,6 +53,7 @@ import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Download, Eye, Send } from 'lucide-vue-next'
 import AppButton from '../components/AppButton.vue'
+import PeriodPicker from '../components/PeriodPicker.vue'
 import ReportScreen from '../components/ReportScreen.vue'
 import ReportSwitch from '../components/ReportSwitch.vue'
 import TaskPage from '../components/TaskPage.vue'
@@ -65,8 +62,8 @@ import { useMigrainesStore } from '../stores/migraines'
 import { useToastStore } from '../stores/toast'
 import { todayISO } from '../utils/date'
 import { buildReport, countsText, periodText } from '../utils/report'
-import { loadReportOptions, saveReportOptions, type ReportSection } from '../utils/reportOptions'
-import { withoutCopies } from '../utils/statsOverview'
+import { loadReportOptions, saveReportOptions, type ReportOptions, type ReportSection } from '../utils/reportOptions'
+import { firstDate, withoutCopies } from '../utils/statsOverview'
 
 // `/bilan` : préparation. `/bilan?vue=medecin` : ce que le médecin lit, sans les réglages.
 const route = useRoute()
@@ -79,8 +76,13 @@ const MAIN: { key: ReportSection; label: string; detail: string }[] = [
   { key: 'essentiel', label: 'L’essentiel', detail: 'Jours de migraine, intensité, durée' },
   { key: 'medicaments', label: 'Médicaments de crise', detail: 'Jours de prise et soulagement' },
   { key: 'traitement', label: 'Traitement de fond', detail: 'Avant et depuis' },
-  { key: 'calendrier', label: 'Calendrier', detail: 'Les 3 derniers mois, jour par jour' },
+  { key: 'calendrier', label: 'Calendrier', detail: 'Les 3 derniers mois au plus, jour par jour' },
   { key: 'symptomes', label: 'Symptômes et zone', detail: 'Aura, nausée, côté touché' },
+]
+
+const PERIODS: { value: ReportOptions['months']; label: string }[] = [
+  { value: 3, label: '3 mois' }, { value: 6, label: '6 mois' }, { value: 12, label: '12 mois' },
+  { value: 'tout', label: 'Tout' }, { value: 'date', label: 'Date' },
 ]
 
 const showing = computed(() => route.query.vue === 'medecin')
@@ -95,9 +97,12 @@ function back() {
   else void router.replace({ name: 'stats' })
 }
 const options = ref(loadReportOptions())
-const report = computed(() =>
-  buildReport(withoutCopies(migraines.migraines, migraines.duplicates), medocs.favoris, options.value.months),
-)
+const report = computed(() => {
+  const crises = withoutCopies(migraines.migraines, migraines.duplicates)
+  const { months, from } = options.value
+  const period = months === 'tout' ? { from: firstDate(crises, todayISO()) } : months === 'date' ? { from } : months
+  return buildReport(crises, medocs.favoris, period)
+})
 
 // Le PDF est prêt avant l'appui : le partage du téléphone n'est permis qu'en réponse directe à un geste.
 const pdf = shallowRef<File | null>(null)
@@ -170,11 +175,6 @@ async function send() {
 <style scoped>
 .prep { display: flex; flex-direction: column; gap: 0.75rem; max-width: 40rem; margin: 0 auto; }
 .intro, .hint { margin: 0; color: var(--color-muted); font-size: 0.9rem; line-height: 1.45; }
-.range { display: flex; padding: 0.2rem; border-radius: 0.75rem; background: color-mix(in srgb, var(--color-muted) 16%, var(--color-bg)); }
-.range label { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; min-height: 2.75rem; border-radius: 0.6rem; font-size: 0.9rem; color: var(--color-muted); cursor: pointer; }
-.range label.active { background: var(--color-surface); color: var(--color-text); font-weight: 600; }
-.range label:has(:focus-visible) { outline: 2px solid var(--color-accent); }
-.range input { position: absolute; opacity: 0; pointer-events: none; }
 .card { padding: 0.9rem 1rem; border-radius: 0.75rem; background: var(--color-bg); }
 .card-title { display: block; margin: 0 0 0.4rem; font-size: 1rem; font-weight: 600; }
 textarea, .name { width: 100%; box-sizing: border-box; padding: 0.7rem 0.8rem; border: 1px solid color-mix(in srgb, var(--color-muted) 55%, transparent); border-radius: 0.6rem; background: var(--color-surface); color: var(--color-text); font: inherit; font-size: 1rem; }

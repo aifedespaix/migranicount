@@ -22,13 +22,13 @@
     <section v-if="s.essentiel && report.chart.length > 1" class="card">
       <h2>Jours de migraine par mois</h2>
       <ol class="bars">
-        <li v-for="m in report.chart" :key="m.key" :aria-label="`${m.long} : ${m.migraineDays}${m.partial ? ', mois incomplet' : ''}`">
-          <strong>{{ m.migraineDays }}{{ m.partial ? '*' : '' }}</strong>
-          <span class="bar" :class="{ before: !m.inPeriod }" :style="{ height: `${(m.migraineDays / chartMax) * 5.5}rem` }" />
+        <li v-for="m in report.chart" :key="m.key" :aria-label="`${m.long} : ${formatDecimal(m.value)}${m.partial ? ', mois incomplet' : ''}`">
+          <strong>{{ barValue(m, report.chart) }}</strong>
+          <span class="bar" :class="{ before: !m.inPeriod }" :style="{ height: `${(m.value / chartMax) * 5.5}rem` }" />
           <span class="bar-label">{{ m.short }}</span>
         </li>
       </ol>
-      <p v-if="report.chart.some((m) => m.partial)" class="note">* mois incomplet</p>
+      <p v-if="report.chartNote" class="note">{{ report.chartNote }}</p>
     </section>
 
     <section v-if="s.traitement" class="card">
@@ -125,9 +125,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  countList, countsText, figures, LIMIT_NOTE, periodText, reliefText, shortDate, treatmentText, type Report,
+  barValue, countList, countsText, figures, LIMIT_NOTE, periodText, reliefText, shortDate, treatmentText, type Report,
 } from '../utils/report'
 import type { ReportOptions } from '../utils/reportOptions'
+import { formatDecimal } from '../utils/statsOverview'
 import { capitalizeFirstLetter, plural } from '../utils/text'
 
 const props = defineProps<{ report: Report; options: ReportOptions }>()
@@ -135,7 +136,7 @@ const props = defineProps<{ report: Report; options: ReportOptions }>()
 const s = computed(() => props.options.sections)
 const name = computed(() => (props.options.showName ? props.options.name.trim() : ''))
 const questions = computed(() => props.options.questions.split('\n').filter((l) => l.trim()))
-const chartMax = computed(() => Math.max(1, ...props.report.chart.map((m) => m.migraineDays)))
+const chartMax = computed(() => Math.max(1, ...props.report.chart.map((m) => m.value)))
 const calendarRecentFirst = computed(() => [...props.report.calendar].reverse())
 const hasUnrated = computed(() => props.report.calendar.some((c) => c.days.some((d) => d.level === 4)))
 

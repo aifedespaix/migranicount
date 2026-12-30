@@ -11,7 +11,7 @@
         @change="onNativeChange"
       />
       <button
-        v-if="model !== todayIso"
+        v-if="model !== todayIso && !hideToday"
         type="button"
         class="date-today-btn"
         @click="selectDay(todayIso)"
@@ -98,7 +98,7 @@
             </button>
           </div>
 
-          <div class="calendar-footer">
+          <div v-if="!hideToday" class="calendar-footer">
             <button
               type="button"
               class="today-btn"
@@ -125,7 +125,7 @@ import { formatDateFr, parseLooseISODate, todayISO } from '../utils/date'
 
 const model = defineModel<string>({ required: true })
 // Dernière date acceptée (AAAA-MM-JJ), par exemple aujourd'hui pour une crise.
-const props = defineProps<{ max?: string; min?: string }>()
+const props = defineProps<{ max?: string; min?: string; hideToday?: boolean }>()
 const error = ref('')
 
 function isTooLate(iso: string): boolean {

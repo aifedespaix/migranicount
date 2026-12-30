@@ -10,12 +10,14 @@
 
     <!-- La page reste montée d'un jour à l'autre : la clé la recalcule quand la date change. -->
     <template v-else>
-      <div class="range" role="radiogroup" aria-label="Période affichée">
-        <label v-for="r in ranges" :key="r.value" :class="{ active: range === r.value }">
-          <input v-model="range" type="radio" name="stats-range" :value="r.value" />
-          {{ r.label }}
-        </label>
-      </div>
+      <PeriodPicker
+        v-model="choice"
+        v-model:from="from"
+        sticky
+        name="stats-range"
+        label="Période affichée"
+        :options="choices"
+      />
 
       <div :key="today" class="stats-grid">
         <MigraineDaysCard
@@ -171,6 +173,7 @@ import { computed, ref, watch } from "vue";
 import CalendarHeatmap from "../components/charts/CalendarHeatmap.vue";
 import ChartDetailSheet from "../components/charts/ChartDetailSheet.vue";
 import Footer from "../components/Footer.vue";
+import PeriodPicker from "../components/PeriodPicker.vue";
 import MedicationMeter from "../components/stats/MedicationMeter.vue";
 import MigraineDaysCard from "../components/stats/MigraineDaysCard.vue";
 import MomentCard from "../components/stats/MomentCard.vue";
@@ -179,7 +182,8 @@ import TraitementEfficaciteSheet from "../components/TraitementEfficaciteSheet.v
 import { homeIntro } from "../content/home.mjs";
 import { useMedocsFavorisStore } from "../stores/medocsFavoris";
 import { useMigrainesStore } from "../stores/migraines";
-import { formatDuration, formatRelative, toISODate } from "../utils/date";
+import { getJSON, setJSON } from "../storage/storage";
+import { formatDateFr, formatDuration, formatRelative, toISODate } from "../utils/date";
 import {
   abortionRateByDelay,
   averageDurationMinutes,
@@ -194,8 +198,10 @@ import {
   type Zone,
 } from "../utils/stats";
 import {
+  firstDate,
   formatDecimal,
   inWindow,
+  defaultFrom,
   rangeWindows,
   withoutCopies,
   type StatsRange,
@@ -212,21 +218,36 @@ const MIN_CRISES_FOR_DELAY = 5;
 
 const migraines = useMigrainesStore();
 const medocsFavoris = useMedocsFavorisStore();
-const range = ref<StatsRange>("30j");
 const activeDetail = ref<ChartType | null>(null);
 const traitementEfficaciteOpen = ref(false);
 
 const now = useNow({ interval: 60_000 });
 const today = computed(() => toISODate(now.value));
 
-const ranges: { value: StatsRange; label: string }[] = [
+type Choice = Extract<StatsRange, string> | "tout" | "date";
+const choices: { value: Choice; label: string }[] = [
   { value: "30j", label: "30 jours" },
   { value: "3m", label: "3 mois" },
   { value: "12m", label: "12 mois" },
+  { value: "tout", label: "Tout" },
+  { value: "date", label: "Date" },
 ];
-const rangeLabel = computed(
-  () => `Sur ${ranges.find((r) => r.value === range.value)!.label}`,
-);
+const choice = ref<Choice>("30j");
+/** Date de début choisie, gardée sur l'appareil d'une visite à l'autre. */
+const FROM_KEY = "statsDepuis";
+const from = ref(getJSON<string>(FROM_KEY, "") || defaultFrom(now.value));
+watch(from, (date) => setJSON(FROM_KEY, date));
+
+const range = computed<StatsRange>(() => {
+  if (choice.value === "tout") return { from: firstDate(crises.value, today.value) };
+  if (choice.value === "date") return { from: from.value };
+  return choice.value;
+});
+const rangeLabel = computed(() => {
+  if (choice.value === "tout") return "Depuis le début";
+  if (choice.value === "date") return `Depuis le ${formatDateFr(from.value)}`;
+  return `Sur ${choices.find((c) => c.value === choice.value)!.label}`;
+});
 
 /** Détails limités à la période choisie ; les autres sont des évolutions dans le temps. */
 const followsRange = new Set<ChartType>([
@@ -377,42 +398,6 @@ watch(
   padding: 0.75rem 1.5rem;
   font: inherit;
   cursor: pointer;
-}
-
-.range {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  flex-shrink: 0;
-  display: flex;
-  padding: 0.2rem;
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--color-muted) 16%, var(--color-bg));
-}
-.range label {
-  position: relative;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.5rem;
-  border-radius: 0.6rem;
-  font-size: 0.9rem;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-.range label.active {
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-weight: 600;
-}
-.range label:focus-within:has(:focus-visible) {
-  outline: 2px solid var(--color-accent);
-}
-.range input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
 }
 
 .stats-grid {
@@ -598,10 +583,6 @@ watch(
 }
 
 @container stats (min-width: 620px) {
-  .range {
-    align-self: flex-start;
-    width: 22rem;
-  }
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-flow: dense;

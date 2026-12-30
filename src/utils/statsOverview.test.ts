@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Migraine } from '../types/migraine'
 import {
-  migraineBars, migraineDaysSummary, momentGrid, momentInsight, rangeWindows, withoutCopies,
+  barScale, migraineBars, migraineDaysSummary, periodEvolution, momentGrid, momentInsight, rangeWindows, withoutCopies,
 } from './statsOverview'
 import { countMedicationDays } from './migraineDays'
 
@@ -69,6 +69,36 @@ describe('migraineBars', () => {
     expect(weeks[12]).toMatchObject({ value: 1, crises: 2 })
     const months = migraineBars(list, '12m', today)
     expect(months.map((b) => b.value)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2])
+  })
+})
+
+describe('période à partir d’une date', () => {
+  it('va de la date choisie à aujourd’hui et compare à la même durée avant', () => {
+    expect(rangeWindows({ from: '2026-12-21' }, today)).toEqual({
+      current: { start: '2026-12-21', end: '2026-12-30' },
+      previous: { start: '2026-12-11', end: '2026-12-20' },
+    })
+  })
+  it('ne laisse pas les mois d’avant la première crise baisser la moyenne ni vider le graphique', () => {
+    const list = ['2026-09-01', '2026-10-01', '2026-11-01', '2026-12-30'].map((d) => crise(d))
+    expect(migraineDaysSummary(list, { from: '2020-01-01' }, today).perMonth).toBe(1)
+    expect(migraineBars(list, { from: '2020-01-01' }, today)[0].key).toBe('2026-09-01')
+  })
+  it('adapte les barres à la durée, sans perdre de crise', () => {
+    const cases = [['2026-12-01', 'jour'], ['2026-09-10', 'semaine'], ['2025-02-15', 'mois'], ['2021-03-04', 'trimestre'], ['2014-01-01', 'annee']] as const
+    for (const [from, scale] of cases) {
+      const list = [crise(from), crise('2026-12-15'), crise('2026-12-30')]
+      const bars = migraineBars(list, { from }, today)
+      expect(barScale(list, { from }, today)).toBe(scale)
+      expect(bars.length).toBeLessThanOrEqual(45)
+      expect(bars.reduce((sum, b) => sum + b.crises, 0)).toBe(3)
+    }
+  })
+  it('compare les 3 premiers et les 3 derniers mois, à partir de 6 mois de suivi', () => {
+    const window = { start: '2026-01-01', end: '2026-12-30' }
+    const list = [...['01', '04', '07', '10', '13', '16'].map((d) => crise(`2026-01-${d}`)), crise('2026-12-01')]
+    expect(periodEvolution(list, window)).toEqual({ first: 2, last: 0.3 })
+    expect(periodEvolution([crise('2026-09-01')], window)).toBeNull()
   })
 })
 

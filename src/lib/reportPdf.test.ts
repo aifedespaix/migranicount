@@ -6,7 +6,7 @@ import type { ReportOptions } from '../utils/reportOptions'
 import { buildReportPdf } from './reportPdf'
 
 const options: ReportOptions = {
-  months: 3, questions: '', showName: false, name: '',
+  months: 3, from: '', questions: '', showName: false, name: '',
   sections: { essentiel: true, medicaments: true, traitement: true, calendrier: true, symptomes: true, declencheurs: false, notes: false },
 }
 const crises = Array.from({ length: 24 }, (_, i): Migraine => ({
@@ -22,6 +22,13 @@ const pages = async (o: Partial<ReportOptions>) =>
 describe('buildReportPdf', () => {
   it('tient sur une page sans les notes, même avec beaucoup de médicaments', async () => {
     expect(await pages({})).toBe(1)
+  })
+  it('tient aussi sur une page sur plusieurs années', async () => {
+    const old = [2023, 2024, 2025].flatMap((y) => crises.map((c) => ({ ...c, id: `${c.id}-${y}`, date: `${y}${c.date.slice(4)}` })))
+    for (const from of ['2024-10-10', '2023-10-01']) {
+      const long = buildReport([...old, ...crises], [], { from }, new Date(2026, 11, 30))!
+      expect((await PDFDocument.load(await buildReportPdf(long, options))).getPageCount()).toBe(1)
+    }
   })
   it('accepte emoji, symboles et mot sans fin, et continue sur une autre page', async () => {
     const o = { questions: `😀\n${'a'.repeat(700)}`, showName: true, name: 'Łukasz 🙂', sections: { ...options.sections, notes: true } }
