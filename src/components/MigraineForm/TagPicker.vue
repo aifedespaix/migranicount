@@ -2,7 +2,7 @@
   <div class="tag-picker">
     <div class="pill-group" role="group" :aria-label="label">
       <button
-        v-for="tag in shown.matches"
+        v-for="tag in visible"
         :key="tag.id"
         type="button"
         class="pill-btn tag-btn"
@@ -12,9 +12,11 @@
       >
         {{ tag.nom }}
       </button>
-      <p v-if="!shown.matches.length" class="tag-none">Pas encore dans ton catalogue.</p>
+      <button v-if="hiddenCount" type="button" class="pill-btn tag-btn tag-more" @click="showAll = true">+{{ hiddenCount }} autres</button>
+      <p v-if="query.trim() && !shown.matches.length" class="tag-none">Pas encore dans ton catalogue.</p>
     </div>
-    <form class="add-form" @submit.prevent="submit">
+    <slot />
+    <form class="add-form" :class="{ inline }" @submit.prevent="submit">
       <div class="add-input-group">
         <input
           v-model="query"
@@ -48,6 +50,12 @@ const props = defineProps<{
   placeholder: string
   /** Ajoute au catalogue et renvoie le tag créé. */
   create: (nom: string) => CatalogTag
+  /** Les choisis sont affichés ailleurs. */
+  hideSelected?: boolean
+  /** Nombre d'éléments montrés avant « autres ». */
+  limit?: number
+  /** Champ d'ajout à sa place dans la page, au lieu de rester en bas de l'écran. */
+  inline?: boolean
 }>()
 const selected = defineModel<CatalogTag[]>({ required: true })
 
@@ -60,6 +68,13 @@ const all = computed(() => {
   return [...props.tags, ...known.filter((t) => !ids.has(t.id))]
 })
 const shown = computed(() => matchTags(query.value, all.value))
+
+const showAll = ref(false)
+const available = computed(() => shown.value.matches.filter((t) => !props.hideSelected || !isSelected(t)))
+const visible = computed(() =>
+  props.limit && !showAll.value && !query.value.trim() ? available.value.slice(0, props.limit) : available.value,
+)
+const hiddenCount = computed(() => available.value.length - visible.value.length)
 
 function isSelected(tag: CatalogTag): boolean {
   return selected.value.some((t) => t.id === tag.id)
@@ -104,6 +119,15 @@ function submit() {
   margin: 0 -1.5rem -1.25rem;
   padding: 0.75rem 1.5rem 1.25rem;
   background: var(--color-surface);
+}
+.add-form.inline {
+  position: static;
+  margin: 0;
+  padding: 0;
+}
+.tag-more {
+  border-style: dashed;
+  color: var(--color-accent);
 }
 .add-input-group {
   display: flex;

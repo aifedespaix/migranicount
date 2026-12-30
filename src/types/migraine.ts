@@ -11,6 +11,8 @@ export interface MedocPris {
   nom: string
   description?: string
   heure: string
+  /** Jours écoulés depuis la date de début, choisi pour une crise longue. Absent : déduit de l'heure. */
+  jour?: number
   posologieParJour?: number
   intervalleHeures?: number
   soulagement?: Soulagement
@@ -18,17 +20,31 @@ export interface MedocPris {
   nomOrigine?: string
 }
 
+/** Suivi d'une crise dans le temps. Un moment est un numéro : 4 par jour (nuit, matin, après-midi, soir),
+ *  compté depuis minuit le jour du début. Corriger la date de début ne décale donc rien. */
+export interface Evolution {
+  intensites: Record<string, number>
+  /** Par id de symptôme, les moments où il était là. Un symptôme absent d'ici a duré toute la crise. */
+  symptomes: Record<string, number[]>
+  /** Moments notés pendant la crise, même sans intensité. */
+  suivis?: number[]
+}
+
 export interface Migraine {
   id: string
   date: string
   heureDebut: string
   heureFin: string | null
+  /** Date de fin, seulement pour une crise de plus de 24 h. Sans elle, la fin est dans les 24 h du début. */
+  dateFin?: string
   medocs: MedocPris[]
   intensite: number
   /** L'intensité n'a pas été choisie, c'est la valeur préremplie : à écarter des moyennes. */
   intensiteParDefaut?: boolean
   /** La crise a obligé à arrêter ses activités. Null ou absent : pas répondu. */
   activitesArretees?: boolean | null
+  /** `intensite` est alors la plus forte notée, et `symptomes` réunit tous ceux de la crise. */
+  evolution?: Evolution
   avortee: boolean | 'probable'
   symptomes: CatalogTag[]
   /** @deprecated remplacé par symptomes */

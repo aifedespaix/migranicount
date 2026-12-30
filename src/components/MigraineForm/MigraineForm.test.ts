@@ -5,6 +5,7 @@ import MigraineForm from './MigraineForm.vue'
 import { useMigrainesStore } from '../../stores/migraines'
 import { useToastStore } from '../../stores/toast'
 import { emptyDraft } from './draft'
+import { toISODate } from '../../utils/date'
 
 let wrapper: VueWrapper
 const button = (label: string) => wrapper.findAll('.task-footer button').find((b) => b.text().includes(label))!
@@ -142,5 +143,72 @@ describe('MigraineForm', () => {
     toasts.runAction(toasts.current!.id)
     expect(store.getById(id)!.zone).toBe('gauche')
     expect(store.getById(id)!.updatedAt > before).toBe(true)
+  })
+
+  describe('crise de plusieurs jours', () => {
+    const ago = (days: number) => toISODate(new Date(Date.now() - days * 86_400_000))
+    const tabs = () => wrapper.findAll('[role=tab]').map((t) => t.text())
+    const click = (selector: string, text: string) => wrapper.findAll(selector).find((b) => b.text().includes(text))!.trigger('click')
+
+    it('une crise du jour garde le formulaire habituel', async () => {
+      const { id } = useMigrainesStore().save({ ...emptyDraft(), heureDebut: '00:00', heureFin: '00:01' })
+      open(id)
+      await wrapper.findAll('[role=tab]')[0].trigger('click')
+      expect(wrapper.text()).not.toContain('Plus de 24 h')
+      expect(tabs()).toHaveLength(8)
+    })
+
+    it('« Plus de 24 h » ouvre l’évolution, un symptôme se limite à deux moments', async () => {
+      const store = useMigrainesStore()
+      const { id } = store.save({ ...emptyDraft(), date: ago(5), heureDebut: '08:00', heureFin: '20:00' })
+      open(id)
+      await wrapper.findAll('[role=tab]')[0].trigger('click')
+      await click('.long-pill', 'Plus de 24 h')
+      expect(tabs()).toHaveLength(7)
+      await wrapper.findAll('[role=tab]')[1].trigger('click')
+      await click('.tag-btn', 'Nausée')
+      await click('.evo-choice button', 'À certains moments')
+      const cells = () => wrapper.findAll('.evo-card .strip-cell')
+      await cells()[0].trigger('click')
+      await cells()[1].trigger('click')
+      await wrapper.findAll('.strip-cell')[0].trigger('click')
+      await wrapper.findAll('.intensity-btn')[6].trigger('click')
+      await wrapper.findAll('.intensity-btn')[8].trigger('click')
+      await button('Enregistrer').trigger('click')
+      expect(store.getById(id)).toMatchObject({
+        dateFin: ago(4), intensite: 9, symptomes: [{ nom: 'Nausée' }],
+        evolution: { intensites: { 1: 7, 2: 9 }, symptomes: { 'default-nausee': [1, 2] } },
+      })
+    })
+
+    it('revenir à « Moins de 24 h » sans avoir rien noté rend le formulaire habituel', async () => {
+      const store = useMigrainesStore()
+      const { id } = store.save({ ...emptyDraft(), date: ago(5), heureDebut: '08:00', heureFin: '20:00' })
+      open(id)
+      await wrapper.findAll('[role=tab]')[0].trigger('click')
+      await click('.long-pill', 'Plus de 24 h')
+      await button('Suiv').trigger('click')
+      expect(store.getById(id)!.dateFin).toBe(ago(4))
+      await button('Préc').trigger('click')
+      await click('.long-pill', 'Moins de 24 h')
+      await button('Enregistrer').trigger('click')
+      expect(store.getById(id)!.dateFin).toBeUndefined()
+      expect(store.getById(id)!.evolution).toBeUndefined()
+    })
+
+    it('« Ça a changé ? » garde la première note', async () => {
+      const store = useMigrainesStore()
+      const { id } = store.save({ ...emptyDraft(), date: ago(2), heureDebut: '08:00', intensite: 6, intensiteParDefaut: undefined })
+      open(id)
+      await wrapper.findAll('[role=tab]')[1].trigger('click')
+      await wrapper.find('.evolve').trigger('click')
+      expect(wrapper.find('.step-title').text()).toContain('évolué')
+      await wrapper.findAll('.intensity-btn')[8].trigger('click')
+      await button('Enregistrer').trigger('click')
+      const saved = store.getById(id)!
+      expect(saved.intensite).toBe(9)
+      expect(saved.evolution!.intensites['1']).toBe(6)
+      expect(Object.keys(saved.evolution!.intensites)).toHaveLength(2)
+    })
   })
 })

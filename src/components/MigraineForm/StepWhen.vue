@@ -52,7 +52,7 @@
           class="segment"
           :class="{ active: model.heureFin === null }"
           :aria-checked="model.heureFin === null"
-          @click="model.heureFin = null"
+          @click="reopen"
         >En cours</button>
         <button
           type="button"
@@ -75,6 +75,7 @@
         <button type="button" class="pill-btn quick-pill" @click="model.heureFin = nowHHmm()">Maintenant</button>
         <span v-if="!isEndUnknown(model)" class="when-duration">Durée : {{ durationLabel(model) }}</span>
       </div>
+      <LongEnd v-if="canBeLong" v-model="dateFin" :start="model.date" :suggested="suggestedEnd" />
       <p v-if="isEndUnknown(model)" class="when-hint">
         Indique l'heure de fin pour connaître la durée. Sinon, elle restera « à renseigner ».
       </p>
@@ -85,9 +86,11 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import DateField from '../DateField.vue'
+import LongEnd from '../LongEnd.vue'
 import TimeField from '../TimeField.vue'
-import { nowHHmm, toHHmm, toISODate, todayISO } from '../../utils/date'
-import { durationLabel, isEndUnknown } from '../../utils/ongoing'
+import { addDaysISO, nowHHmm, toHHmm, toISODate, todayISO } from '../../utils/date'
+import { dayOf, lastNoted } from '../../utils/evolution'
+import { durationLabel, isEndUnknown, startedOverADayAgo } from '../../utils/ongoing'
 import type { MigraineDraft } from './draft'
 
 const model = defineModel<MigraineDraft>({ required: true })
@@ -129,12 +132,43 @@ const heureFinModel = computed({
 watch(
   () => model.value.heureDebut,
   (debut, previous) => {
-    if (model.value.heureFin === previous) model.value.heureFin = debut
+    if (model.value.heureFin === previous && !model.value.dateFin) model.value.heureFin = debut
   },
 )
 
+// ─── Crise de plus de 24 h ──────────────────────────────────────────────────
+
+/** Proposé seulement si c'est possible : une crise du jour garde exactement les mêmes choix. */
+const canBeLong = computed(() => !!model.value.dateFin || startedOverADayAgo(model.value))
+const suggestedEnd = computed(() => {
+  const next = addDaysISO(model.value.date, Math.max(1, dayOf(lastNoted(model.value) ?? 0)))
+  return next > today ? today : next
+})
+const dateFin = computed({
+  get: () => model.value.dateFin,
+  set: (v) => {
+    model.value.dateFin = v
+  },
+})
+watch(
+  () => [model.value.date, model.value.dateFin],
+  ([date, end]) => {
+    if (end && end <= date!) model.value.dateFin = undefined
+  },
+)
+
+function reopen() {
+  model.value.heureFin = null
+  model.value.dateFin = undefined
+}
+
 function markEnded() {
   if (model.value.heureFin !== null) return
+  if (dayOf(lastNoted(model.value) ?? 0) > 0 && startedOverADayAgo(model.value)) {
+    model.value.dateFin = suggestedEnd.value
+    model.value.heureFin = nowHHmm()
+    return
+  }
   // Crise du jour : elle vient sans doute de se terminer. Sinon la fin reste à renseigner.
   model.value.heureFin = model.value.date === today ? nowHHmm() : model.value.heureDebut
 }

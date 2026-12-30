@@ -17,9 +17,9 @@ export function sameMigraine(a: Migraine, b: Migraine): boolean {
   const ids = (tags: CatalogTag[]) => (tags ?? []).map((t) => t.id).sort()
   const view = (m: Migraine) =>
     JSON.stringify([
-      m.date, m.heureDebut, m.heureFin || null, m.intensite, !!m.intensiteParDefaut, m.activitesArretees ?? null, m.avortee, m.zone || null, m.notes || '',
+      m.date, m.heureDebut, m.heureFin || null, m.dateFin ?? null, m.evolution ?? null, m.intensite, !!m.intensiteParDefaut, m.activitesArretees ?? null, m.avortee, m.zone || null, m.notes || '',
       ids(m.symptomes), ids(m.declencheurs),
-      (m.medocs ?? []).map((p) => [p.id, p.medocId, p.heure, p.soulagement ?? null]),
+      (m.medocs ?? []).map((p) => [p.id, p.medocId, p.heure, p.jour ?? null, p.soulagement ?? null]),
     ])
   return view(a) === view(b)
 }

@@ -1,7 +1,7 @@
 import type { Migraine } from '../types/migraine'
 import { addMinutesToHHmm, formatDuration } from './date'
 
-type Timed = Pick<Migraine, 'date' | 'heureDebut' | 'heureFin'>
+type Timed = Pick<Migraine, 'date' | 'heureDebut' | 'heureFin' | 'dateFin'>
 
 function pad(n: number): string {
   return n.toString().padStart(2, '0')
@@ -23,10 +23,7 @@ export function elapsedMinutes(m: Pick<Migraine, 'date' | 'heureDebut'>, now: Da
   return Math.max(0, Math.floor((now.getTime() - startOf(m).getTime()) / 60000))
 }
 
-/**
- * Une crise ne stocke qu'une heure de fin (pas de date) : au-delà de 24 h,
- * « maintenant » ne peut plus représenter correctement la fin.
- */
+/** Au-delà de 24 h, une heure seule ne dit plus quand la crise s'est terminée. */
 export function startedOverADayAgo(m: Pick<Migraine, 'date' | 'heureDebut'>, now: Date = new Date()): boolean {
   return elapsedMinutes(m, now) >= 1440
 }
@@ -60,16 +57,37 @@ export function durationMinutes(heureDebut: string, heureFin: string): number {
   return diff < 0 ? diff + 1440 : diff
 }
 
+/** Date de fin d'une crise longue, ignorée si elle ne suit pas le début (autre appareil, date corrigée). */
+function longEnd(m: Pick<Migraine, 'heureFin'> & Partial<Pick<Migraine, 'date' | 'dateFin'>>): string | null {
+  return m.heureFin !== null && m.dateFin && m.date && m.dateFin > m.date ? m.dateFin : null
+}
+
+type Ended = Pick<Migraine, 'heureDebut' | 'heureFin'> & Partial<Pick<Migraine, 'date' | 'dateFin'>>
+
 /**
  * Crise terminée dont on ignore l'heure de fin : la fin est alors égale au début,
  * car le modèle n'a pas d'autre moyen de la distinguer d'une crise en cours.
  */
-export function isEndUnknown(m: Pick<Migraine, 'heureDebut' | 'heureFin'>): boolean {
-  return m.heureFin !== null && m.heureFin === m.heureDebut
+export function isEndUnknown(m: Ended): boolean {
+  return m.heureFin !== null && m.heureFin === m.heureDebut && !longEnd(m)
+}
+
+/** Durée réelle en minutes, ou null si la crise est en cours ou sa fin inconnue. */
+export function crisisMinutes(m: Ended): number | null {
+  if (m.heureFin === null || isEndUnknown(m)) return null
+  const last = longEnd(m)
+  if (!last) return durationMinutes(m.heureDebut, m.heureFin)
+  return Math.round((new Date(`${last}T${m.heureFin}:00`).getTime() - startOf({ date: m.date!, heureDebut: m.heureDebut }).getTime()) / 60000)
 }
 
 /** Durée lisible d'une crise terminée, ou « fin à renseigner ». */
-export function durationLabel(m: Pick<Migraine, 'heureDebut' | 'heureFin'>): string {
+export function durationLabel(m: Ended): string {
   if (m.heureFin === null) return 'en cours'
-  return isEndUnknown(m) ? 'fin à renseigner' : formatDuration(durationMinutes(m.heureDebut, m.heureFin))
+  const minutes = crisisMinutes(m)
+  return minutes === null ? 'fin à renseigner' : formatDuration(minutes)
+}
+
+/** Crise de plus de 24 h : terminée un autre jour, ou encore en cours après 24 h. */
+export function isLong(m: Timed, now: Date = new Date()): boolean {
+  return m.heureFin === null ? startedOverADayAgo(m, now) : longEnd(m) !== null
 }

@@ -4,20 +4,20 @@
     <template #nav>
       <div ref="stepperNavRef" class="stepper-nav" role="tablist" aria-label="Étapes">
         <button
-          v-for="(icon, i) in stepIcons"
-          :key="i"
+          v-for="(key, i) in steps"
+          :key="key"
           type="button"
           class="stepper-btn"
           :class="{ active: i === stepIndex, past: props.editId ? i !== stepIndex : i < stepIndex }"
           role="tab"
           :aria-selected="i === stepIndex"
-          :aria-label="stepTitles[i]"
+          :aria-label="STEPS[key].label"
           @click="goToStep(i)"
         >
-          <component :is="icon" :size="18" />
-          <span class="stepper-label">{{ stepShortTitles[i] }}</span>
+          <component :is="STEPS[key].icon" :size="18" />
+          <span class="stepper-label">{{ STEPS[key].short }}</span>
           <span
-            v-if="(props.editId || i < stepIndex) && stepMissingCount(i, draft) > 0"
+            v-if="(props.editId || i < stepIndex) && stepMissingCount(key, draft) > 0"
             class="step-todo-dot"
             title="À compléter"
           ></span>
@@ -36,18 +36,19 @@
     >
       <!-- Chaque étape défile pour elle-même : elle s'ouvre toujours en haut, sans dépendre de la hauteur des autres. -->
       <Transition :name="transitionName" @after-enter="dragX = 0">
-        <section :key="stepIndex" class="step-pane" :aria-labelledby="`step-title-${stepIndex}`">
+        <section :key="stepKey" class="step-pane" :aria-labelledby="`step-title-${stepIndex}`">
           <header class="step-head">
-            <h2 :id="`step-title-${stepIndex}`" class="step-title" :class="{ 'visually-hidden': props.editId && isLastStep }">{{ stepQuestions[stepIndex].title }}</h2>
-            <p v-if="stepQuestions[stepIndex].hint" class="step-hint">{{ stepQuestions[stepIndex].hint }}</p>
+            <h2 :id="`step-title-${stepIndex}`" class="step-title" :class="{ 'visually-hidden': props.editId && isLastStep }">{{ step.title }}</h2>
+            <p v-if="step.hint" class="step-hint">{{ step.hint }}</p>
           </header>
           <component
-            :is="steps[stepIndex]"
+            :is="step.component"
             v-model="draft"
             :edit-id="props.editId"
             @go="goFromRecap"
             @delete="executeDelete"
             @cancel="cancelCreation"
+            @evolve="startEvolution"
           />
         </section>
       </Transition>
@@ -86,7 +87,7 @@
       >
         Enregistrer
       </AppButton>
-      <AppButton v-if="fromRecap" variant="primary" size="lg" class="action-nav" @click="goToStep(lastStep)">
+      <AppButton v-if="fromRecap" variant="primary" size="lg" class="action-nav" @click="goToKey('recap')">
         <CheckSquare :size="16" />
         Récap
       </AppButton>
@@ -99,14 +100,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, type Component } from 'vue'
 import AppButton from '../AppButton.vue'
 import TaskPage from '../TaskPage.vue'
 import { useSwipe } from '@vueuse/core'
-import { ArrowRight, ArrowLeft, Clock, Gauge, Pill, Heart, Brain, Zap, FileText, CheckSquare } from 'lucide-vue-next'
-import { nextStepIndex, prevStepIndex } from './stepNav'
+import { ArrowRight, ArrowLeft, Clock, Gauge, Pill, Heart, Brain, Zap, FileText, CheckSquare, TrendingUp } from 'lucide-vue-next'
+import { formSteps, nextStepIndex, prevStepIndex, type StepKey } from './stepNav'
 import StepWhen from './StepWhen.vue'
 import StepIntensity from './StepIntensity.vue'
+import StepEvolution from './StepEvolution.vue'
 import StepMedocs from './StepMedocs.vue'
 import StepSymptoms from './StepSymptoms.vue'
 import StepLocation from './StepLocation.vue'
@@ -119,6 +121,7 @@ import { useMigrainesStore } from '../../stores/migraines'
 import { useToastStore } from '../../stores/toast'
 import { formatDateWithYear, formatMigraineTitleDate } from '../../utils/date'
 import { stepMissingCount } from '../../utils/stepValidation'
+import { evolutionOf, hasEvolution, isTrivial, overallIntensity } from '../../utils/evolution'
 import SoftModeButton from '../SoftModeButton.vue'
 
 const props = defineProps<{ editId?: string }>()
@@ -126,25 +129,28 @@ const emit = defineEmits<{ close: [] }>()
 const migraines = useMigrainesStore()
 const toastStore = useToastStore()
 
-const steps = [StepWhen, StepIntensity, StepMedocs, StepSymptoms, StepLocation, StepTriggers, StepNotes, StepRecap]
-const stepTitles = ['Quand ?', 'Intensité', 'Médicaments', 'Symptômes', 'Zone', 'Déclencheurs', 'Notes', 'Récapitulatif']
-const stepShortTitles = ['Quand', 'Intensité', 'Médocs', 'Symptômes', 'Zone', 'Déclencheurs', 'Notes', 'Récap']
-const stepQuestions: { title: string; hint?: string }[] = [
-  { title: 'Quand a commencé la crise ?' },
-  { title: 'Quelle intensité ?', hint: 'Au pire moment de la crise.' },
-  { title: 'Qu’as-tu pris ?', hint: 'Rien pris ? Passe à la suite.' },
-  { title: 'Quels symptômes ?', hint: 'Choisis tout ce que tu as ressenti.' },
-  { title: 'Où as-tu mal ?', hint: 'Tête vue de dos : ta gauche est à gauche.' },
-  { title: 'Qu’est-ce qui a pu la déclencher ?', hint: 'Choisis tout ce qui te semble possible.' },
-  { title: 'Autre chose à noter ?', hint: 'Contexte, ressenti, sommeil, journée stressante…' },
-  { title: props.editId ? 'En résumé' : 'Tout est bon ?', hint: 'Appuie sur un bloc pour le modifier.' },
-]
-const stepIcons = [Clock, Gauge, Pill, Heart, Brain, Zap, FileText, CheckSquare]
+interface Step { component: Component; icon: Component; label: string; short: string; title: string; hint?: string }
 
-const stepIndex = ref(props.editId ? steps.length - 1 : loadDraftStep())
+const STEPS: Record<StepKey, Step> = {
+  when: { component: StepWhen, icon: Clock, label: 'Quand ?', short: 'Quand', title: 'Quand a commencé la crise ?' },
+  evolution: { component: StepEvolution, icon: TrendingUp, label: 'Évolution', short: 'Évolution', title: 'Comment ça a évolué ?', hint: 'Note seulement ce que tu veux.' },
+  intensity: { component: StepIntensity, icon: Gauge, label: 'Intensité', short: 'Intensité', title: 'Quelle intensité ?', hint: 'Au pire moment de la crise.' },
+  medocs: { component: StepMedocs, icon: Pill, label: 'Médicaments', short: 'Médocs', title: 'Qu’as-tu pris ?', hint: 'Rien pris ? Passe à la suite.' },
+  symptoms: { component: StepSymptoms, icon: Heart, label: 'Symptômes', short: 'Symptômes', title: 'Quels symptômes ?', hint: 'Choisis tout ce que tu as ressenti.' },
+  zone: { component: StepLocation, icon: Brain, label: 'Zone', short: 'Zone', title: 'Où as-tu mal ?', hint: 'Tête vue de dos : ta gauche est à gauche.' },
+  triggers: { component: StepTriggers, icon: Zap, label: 'Déclencheurs', short: 'Déclencheurs', title: 'Qu’est-ce qui a pu la déclencher ?', hint: 'Choisis tout ce qui te semble possible.' },
+  notes: { component: StepNotes, icon: FileText, label: 'Notes', short: 'Notes', title: 'Autre chose à noter ?', hint: 'Contexte, ressenti, sommeil, journée stressante…' },
+  recap: { component: StepRecap, icon: CheckSquare, label: 'Récapitulatif', short: 'Récap', title: props.editId ? 'En résumé' : 'Tout est bon ?', hint: 'Appuie sur un bloc pour le modifier.' },
+}
+
 const draft = ref<MigraineDraft>(props.editId ? migraines.getById(props.editId)! : loadDraft())
+const steps = computed(() => formSteps(hasEvolution(draft.value)))
+const lastStep = computed(() => steps.value.length - 1)
+const stepIndex = ref(props.editId ? lastStep.value : Math.min(loadDraftStep(), lastStep.value))
+const stepKey = computed(() => steps.value[stepIndex.value])
+const step = computed(() => STEPS[stepKey.value])
 
-const progressPercent = computed(() => ((stepIndex.value + 1) / steps.length) * 100)
+const progressPercent = computed(() => ((stepIndex.value + 1) / steps.value.length) * 100)
 const canSave = computed(() => canSaveDraft(draft.value))
 const title = computed(() => {
   const label = props.editId ? 'Modifier la crise' : 'Nouvelle crise'
@@ -154,8 +160,7 @@ const title = computed(() => {
 const bodyRef = ref<HTMLElement | null>(null)
 const stepperNavRef = ref<HTMLElement | null>(null)
 const transitionName = ref<'step-next' | 'step-prev'>('step-next')
-const lastStep = steps.length - 1
-const isLastStep = computed(() => stepIndex.value === lastStep)
+const isLastStep = computed(() => stepIndex.value === lastStep.value)
 /** Étape ouverte depuis le récapitulatif : on y revient en un appui, sans repasser par les autres. */
 const fromRecap = ref(false)
 
@@ -182,7 +187,7 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null
 /** Copie sans réactivité. Le JSON oublie les champs vides : sans le remettre, « intensité non notée »
  *  resterait sur une crise dont l'intensité vient d'être choisie. */
 function plainDraft(): MigraineDraft {
-  return { ...JSON.parse(JSON.stringify(draft.value)), intensiteParDefaut: draft.value.intensiteParDefaut }
+  return { ...JSON.parse(JSON.stringify(draft.value)), intensiteParDefaut: draft.value.intensiteParDefaut, dateFin: draft.value.dateFin, evolution: draft.value.evolution && JSON.parse(JSON.stringify(draft.value.evolution)) }
 }
 
 function persist() {
@@ -198,6 +203,7 @@ function persist() {
 /** Termine la saisie. Sans demande explicite, un formulaire resté intact ne crée rien. */
 function finish(explicit: boolean) {
   if (finished) return
+  tidyEvolution()
   if (explicit || engaged) persist()
   finished = true
   // Leur « Annuler » agit sur le formulaire : il ne ferait plus rien une fois celui-ci fermé.
@@ -247,8 +253,37 @@ function saveProgress() {
   persist()
 }
 
+/** Suivi ouvert sans rien y noter de plus : la crise redevient ordinaire. */
+function tidyEvolution() {
+  if (stepKey.value === 'evolution' && !draft.value.dateFin && isTrivial(draft.value)) draft.value.evolution = undefined
+}
+
+function startEvolution() {
+  draft.value.evolution = evolutionOf(draft.value)
+  saveProgress()
+  stepIndex.value = steps.value.indexOf('evolution')
+  if (!props.editId) saveDraftStep(stepIndex.value)
+}
+
+/** Horaires corrigés : l'intensité globale ne tient compte que des moments de la crise. */
+watch(
+  () => [draft.value.date, draft.value.heureDebut, draft.value.heureFin, draft.value.dateFin],
+  () => {
+    if (draft.value.evolution) Object.assign(draft.value, overallIntensity(draft.value))
+  },
+)
+
+function goToKey(key: StepKey) {
+  if (key === stepKey.value) return
+  tidyEvolution()
+  goToStep(steps.value.indexOf(key))
+}
+
 function goToStep(i: number) {
   if (i === stepIndex.value) return
+  const target = steps.value[i]
+  tidyEvolution()
+  i = steps.value.indexOf(target)
   saveProgress()
   fromRecap.value = false
   transitionName.value = i > stepIndex.value ? 'step-next' : 'step-prev'
@@ -257,15 +292,15 @@ function goToStep(i: number) {
 }
 
 function goNext() {
-  goToStep(nextStepIndex(stepIndex.value, steps.length))
+  goToStep(nextStepIndex(stepIndex.value, steps.value.length))
 }
 
 function goPrev() {
-  goToStep(prevStepIndex(stepIndex.value, steps.length))
+  goToStep(prevStepIndex(stepIndex.value, steps.value.length))
 }
 
-function goFromRecap(i: number) {
-  goToStep(i)
+function goFromRecap(key: StepKey) {
+  goToKey(key)
   fromRecap.value = true
 }
 

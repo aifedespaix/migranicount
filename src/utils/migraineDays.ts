@@ -1,24 +1,23 @@
 import type { Migraine, MedocPris } from '../types/migraine'
 import type { DateWindow } from './statsOverview'
-import { toISODate } from './date'
-import { durationMinutes, isEndUnknown } from './ongoing'
+import { addDaysISO } from './date'
+import { dayOf, lastNoted } from './evolution'
+import { crisisMinutes, durationMinutes } from './ongoing'
 
 /** Durée à partir de laquelle une date compte comme jour de migraine : celle qu'utilisent les études. */
 const MIN_MINUTES_PER_DAY = 30
 const MINUTE = 60_000
 
-const startOf = (m: Migraine): Date => new Date(`${m.date}T${m.heureDebut}:00`)
+type Timed = Pick<Migraine, 'date' | 'heureDebut' | 'heureFin' | 'dateFin'>
 
-function nextDate(iso: string): string {
-  const d = new Date(iso + 'T00:00:00')
-  return toISODate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1))
-}
+const startOf = (m: Timed): Date => new Date(`${m.date}T${m.heureDebut}:00`)
+
+const nextDate = (iso: string): string => addDaysISO(iso, 1)
 
 /** Fin réelle de la crise, ou null si elle est en cours ou inconnue. */
-export function endOf(m: Migraine): Date | null {
-  if (m.heureFin === null || isEndUnknown(m)) return null
-  const start = startOf(m)
-  return new Date(start.getTime() + durationMinutes(m.heureDebut, m.heureFin) * MINUTE)
+export function endOf(m: Timed): Date | null {
+  const minutes = crisisMinutes(m)
+  return minutes === null ? null : new Date(startOf(m).getTime() + minutes * MINUTE)
 }
 
 /** Prise avant le début noté : au-delà de ce délai, sans fin connue, c'est plutôt une prise du lendemain. */
@@ -26,7 +25,8 @@ const EARLY_INTAKE_MINUTES = 120
 
 /** Date réelle d'une prise. Une heure antérieure au début est celle du lendemain si la crise durait
  *  encore ; sinon le médicament a été pris un peu avant le début noté. */
-export function intakeDate(m: Migraine, p: MedocPris): string {
+export function intakeDate(m: Timed, p: Pick<MedocPris, 'heure' | 'jour'>): string {
+  if (p.jour !== undefined) return addDaysISO(m.date, p.jour)
   if (p.heure >= m.heureDebut) return m.date
   const next = nextDate(m.date)
   const end = endOf(m)
@@ -43,12 +43,16 @@ export function medicationDates(m: Migraine): string[] {
 
 /**
  * Dates du calendrier que couvre la crise : celle du début, puis chaque date où elle dure au moins
- * 30 minutes. Sans fin connue, seule la date de début compte.
+ * 30 minutes. Sans fin connue, elle compte jusqu'au dernier moment noté, ou pour sa seule date de début.
  */
 export function migraineDates(m: Migraine): string[] {
   const dates = [m.date]
   const end = endOf(m)
-  if (!end) return dates
+  if (!end) {
+    const last = dayOf(lastNoted(m) ?? 0)
+    for (let day = 1; day <= last; day++) dates.push(addDaysISO(m.date, day))
+    return dates
+  }
   for (let iso = nextDate(m.date); ; iso = nextDate(iso)) {
     const minutes = (end.getTime() - new Date(iso + 'T00:00:00').getTime()) / MINUTE
     if (minutes < MIN_MINUTES_PER_DAY) return dates

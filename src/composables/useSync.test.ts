@@ -178,9 +178,9 @@ describe('détails d’une crise, à version égale', () => {
     const sync = useSync()
     await sync.mergeOnLogin()
     expect(listMigraines()[0].activitesArretees).toBeUndefined()
-    migrainesCol.getFullList.mockResolvedValue([{ ...remoteMigraine('m1'), details: { activitesArretees: true, dateFin: 'x' } }])
+    migrainesCol.getFullList.mockResolvedValue([{ ...remoteMigraine('m1'), details: { activitesArretees: true, futur: 'x' } }])
     await sync.mergeOnLogin()
-    expect(listMigraines()[0]).toMatchObject({ activitesArretees: true, autresDetails: { dateFin: 'x' } })
+    expect(listMigraines()[0]).toMatchObject({ activitesArretees: true, autresDetails: { futur: 'x' } })
   })
 
   it('envoie ceux de l’appareil quand la colonne vient d’être ajoutée, et seulement là', async () => {

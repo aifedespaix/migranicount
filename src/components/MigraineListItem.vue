@@ -113,13 +113,13 @@ const intensityColorValue = computed(() =>
 const zoneLabel = computed(() => zoneLabelFn(props.migraine.zone))
 
 const missingCount = computed(() =>
-  stepMissingCount(0, props.migraine) + stepMissingCount(4, props.migraine)
+  stepMissingCount('when', props.migraine) + stepMissingCount('zone', props.migraine)
 )
 
 const incompleteTooltip = computed(() => {
   const parts = []
   if (isEndMissing(props.migraine)) parts.push('heure de fin à renseigner')
-  if (stepMissingCount(4, props.migraine) > 0) parts.push('zone non renseignée')
+  if (stepMissingCount('zone', props.migraine) > 0) parts.push('zone non renseignée')
   return 'À compléter : ' + parts.join(', ')
 })
 </script>

@@ -117,6 +117,13 @@ function migrateMigraine(m: any): Migraine {
   if (!Array.isArray(m.declencheurs)) m.declencheurs = []
   // La valeur préremplie est 5 : toute autre intensité a été choisie. Répare les crises marquées à tort « non notée ».
   if (m.intensiteParDefaut && m.intensite !== 5) delete m.intensiteParDefaut
+  // Reçus par une version qui ne les connaissait pas encore.
+  for (const key of ['dateFin', 'evolution']) {
+    if (m.autresDetails?.[key] === undefined) continue
+    const { [key]: value, ...autres } = m.autresDetails
+    m[key] ??= value
+    m.autresDetails = autres
+  }
   return m as Migraine
 }
 

@@ -1,10 +1,10 @@
 <template>
   <div class="recap">
-    <button type="button" class="recap-card" :aria-label="`Modifier la date et les heures : ${dateLabel}, ${whenText}`" @click="$emit('go', STEP.when)">
+    <button type="button" class="recap-card" :aria-label="`Modifier la date et les heures : ${dateLabel}, ${whenText}`" @click="$emit('go', 'when')">
       <span class="card-head">
         <Clock :size="16" class="card-icon" />
         <span class="when-date">{{ dateLabel }}</span>
-        <span class="when-duration">{{ timeline.label }}</span>
+        <span v-if="!long" class="when-duration">{{ timeline.label }}</span>
         <Pencil :size="15" class="card-edit" />
       </span>
       <span class="when-line">
@@ -18,9 +18,12 @@
           {{ endText }}<small v-if="timeline.nextDay">lendemain</small>
         </span>
       </span>
+      <span v-if="long" class="when-duration">{{ timeline.label }}</span>
     </button>
 
-    <button type="button" class="recap-card recap-card--half" :aria-label="`Modifier l’intensité : ${intensityText}`" @click="$emit('go', STEP.intensity)">
+    <RecapEvolution v-if="evolves" :crisis="model" @go="$emit('go', 'evolution')" />
+
+    <button v-if="!evolves" type="button" class="recap-card recap-card--half" :aria-label="`Modifier l’intensité : ${intensityText}`" @click="$emit('go', 'intensity')">
       <Pencil :size="15" class="card-edit" />
       <span class="half-body">
         <svg viewBox="0 0 64 64" class="half-art intensity-badge" aria-hidden="true">
@@ -45,7 +48,7 @@
       </span>
     </button>
 
-    <button type="button" class="recap-card recap-card--half" :aria-label="`Modifier la zone : ${zone ?? 'non renseignée'}`" @click="$emit('go', STEP.zone)">
+    <button type="button" class="recap-card" :class="{ 'recap-card--half': !evolves }" :aria-label="`Modifier la zone : ${zone ?? 'non renseignée'}`" @click="$emit('go', 'zone')">
       <Pencil :size="15" class="card-edit" />
       <span class="half-body">
         <ZoneHead :zone="model.zone" :active="!!model.zone" class="half-art" />
@@ -56,14 +59,14 @@
       </span>
     </button>
 
-    <button v-if="hasTreatment" type="button" class="recap-card" :aria-label="`Modifier les médicaments : ${medocsText}`" @click="$emit('go', STEP.medocs)">
+    <button v-if="hasTreatment" type="button" class="recap-card" :aria-label="`Modifier les médicaments : ${medocsText}`" @click="$emit('go', 'medocs')">
       <span class="card-head">
         <Pill :size="16" class="card-icon" />
         <span class="card-label">Médicaments</span>
         <Pencil :size="15" class="card-edit" />
       </span>
       <span v-for="p in model.medocs" :key="p.id" class="medoc-row">
-        <span class="medoc-time">{{ p.heure }}</span>
+        <span class="medoc-time">{{ intakeTime(p) }}</span>
         <span class="medoc-name">{{ p.nom }}</span>
         <span v-if="p.soulagement" class="medoc-relief" :class="`medoc-relief--${p.soulagement}`">
           <component :is="RELIEF[p.soulagement].icon" :size="15" />
@@ -95,7 +98,7 @@
       </span>
     </button>
 
-    <button v-if="notes" type="button" class="recap-card" :aria-label="`Modifier les notes : ${notes}`" @click="$emit('go', STEP.notes)">
+    <button v-if="notes" type="button" class="recap-card" :aria-label="`Modifier les notes : ${notes}`" @click="$emit('go', 'notes')">
       <span class="card-head">
         <FileText :size="16" class="card-icon" />
         <span class="card-label">Notes</span>
@@ -125,15 +128,19 @@ import ZoneHead from './ZoneHead.vue'
 import { recapTimeline } from './recapTimeline'
 import { intensityColor, intensityLabel } from '../../utils/intensity'
 import { zoneLabel } from '../../utils/zone'
+import RecapEvolution from './RecapEvolution.vue'
+import { hasEvolution, dayLabel } from '../../utils/evolution'
+import { intakeDate } from '../../utils/migraineDays'
+import { formatMigraineTitleDate } from '../../utils/date'
+import { isLong } from '../../utils/ongoing'
+import type { StepKey } from './stepNav'
+import type { MedocPris } from '../../types/migraine'
 import type { MigraineDraft } from './draft'
 
 defineProps<{ editId?: string }>()
-defineEmits<{ go: [step: number]; delete: []; cancel: [] }>()
+defineEmits<{ go: [step: StepKey]; delete: []; cancel: [] }>()
 
 const model = defineModel<MigraineDraft>({ required: true })
-
-/** Position des étapes dans le formulaire (voir `steps` dans MigraineForm.vue). */
-const STEP = { when: 0, intensity: 1, medocs: 2, symptoms: 3, zone: 4, triggers: 5, notes: 6 }
 
 const RELIEF = {
   oui: { icon: Smile, label: 'Soulagé' },
@@ -141,7 +148,21 @@ const RELIEF = {
   non: { icon: Frown, label: 'Sans effet' },
 }
 
+const long = computed(() => isLong(model.value) && (model.value.heureFin !== null || !!model.value.evolution))
+const evolves = computed(() => hasEvolution(model.value))
+
+function intakeTime(p: MedocPris): string {
+  if (!long.value) return p.heure
+  const day = new Date(intakeDate(model.value, p) + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short' })
+  return `${day} ${p.heure}`
+}
+
 const dateLabel = computed(() => {
+  if (long.value) {
+    const from = dayLabel(model.value.date, 0, 'short').toLowerCase()
+    if (!model.value.dateFin) return `Depuis le ${formatMigraineTitleDate(model.value.date).toLowerCase()}`
+    return `Du ${from} au ${formatMigraineTitleDate(model.value.dateFin).toLowerCase()}`
+  }
   const label = new Date(`${model.value.date}T00:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
   return label.charAt(0).toUpperCase() + label.slice(1)
 })
@@ -162,24 +183,24 @@ const hasTreatment = computed(() => model.value.medocs.length > 0 || !!model.val
 const stoppedText = computed(() => (model.value.avortee === true ? 'Crise stoppée net' : 'Crise probablement stoppée net'))
 const medocsText = computed(() => {
   const lines = model.value.medocs.map(
-    (p) => `${p.nom} à ${p.heure}${p.soulagement ? `, ${RELIEF[p.soulagement].label.toLowerCase()}` : ''}`,
+    (p) => `${p.nom} à ${intakeTime(p)}${p.soulagement ? `, ${RELIEF[p.soulagement].label.toLowerCase()}` : ''}`,
   )
   if (model.value.avortee) lines.push(stoppedText.value)
   return lines.join(' ; ')
 })
 
 const allTagGroups = computed(() => [
-  { step: STEP.symptoms, icon: Heart, label: 'Symptômes', tags: model.value.symptomes },
-  { step: STEP.triggers, icon: Zap, label: 'Déclencheurs', tags: model.value.declencheurs },
+  ...(evolves.value ? [] : [{ step: 'symptoms' as StepKey, icon: Heart, label: 'Symptômes', tags: model.value.symptomes }]),
+  { step: 'triggers' as StepKey, icon: Zap, label: 'Déclencheurs', tags: model.value.declencheurs },
 ])
 const tagGroups = computed(() => allTagGroups.value.filter((g) => g.tags.length))
 const notes = computed(() => model.value.notes?.trim() ?? '')
 
 /** Rubriques vides : un petit bouton chacune, plutôt qu'un bloc qui prend la place d'une information. */
-const missing = computed(() => [
-  ...(hasTreatment.value ? [] : [{ step: STEP.medocs, label: 'Médicaments' }]),
+const missing = computed((): { step: StepKey; label: string }[] => [
+  ...(hasTreatment.value ? [] : [{ step: 'medocs' as StepKey, label: 'Médicaments' }]),
   ...allTagGroups.value.filter((g) => !g.tags.length).map((g) => ({ step: g.step, label: g.label })),
-  ...(notes.value ? [] : [{ step: STEP.notes, label: 'Notes' }]),
+  ...(notes.value ? [] : [{ step: 'notes' as StepKey, label: 'Notes' }]),
 ])
 </script>
 

@@ -3,8 +3,9 @@
     <!-- Heure appliquée à la prochaine prise ajoutée -->
     <div class="heure-row">
       <span class="section-label">Heure de la prise</span>
+      <DaySelect v-if="long" v-model="jourInput" :date="model.date" :last="lastDay" label="Jour de la prise" />
       <TimeField v-model="heureInput" />
-      <button type="button" class="pill-btn heure-now" @click="heureInput = nowHHmm()">Maintenant</button>
+      <button v-if="!long || model.heureFin === null" type="button" class="pill-btn heure-now" @click="setNow">Maintenant</button>
     </div>
 
     <!-- Ajout en un geste depuis le catalogue -->
@@ -118,6 +119,14 @@
           </button>
         </div>
         <div class="prise-relief">
+          <DaySelect
+            v-if="long"
+            :model-value="dayOfPrise(p)"
+            :date="model.date"
+            :last="lastDay"
+            :label="`Jour de la prise de ${p.nom}`"
+            @update:model-value="model.medocs[i].jour = $event"
+          />
           <TimeField v-model="model.medocs[i].heure" :aria-label="`Heure de la prise de ${p.nom}`" />
           <div class="prise-relief-pills" role="group" aria-label="Soulagement">
             <span class="prise-relief-label">Soulagé ?</span>
@@ -166,6 +175,10 @@ import { useMedocsFavorisStore } from '../../stores/medocsFavoris'
 import { useToastStore } from '../../stores/toast'
 import { defaultMedications, type DefaultMedication } from '../../data/defaultMedications'
 import { quickPickMedocs, searchMedocs } from './medocSearch'
+import DaySelect from './DaySelect.vue'
+import { dayOf, momentsOf } from '../../utils/evolution'
+import { intakeDate } from '../../utils/migraineDays'
+import { isLong } from '../../utils/ongoing'
 import TimeField from '../TimeField.vue'
 import MedocInfoSheet from '../MedocInfoSheet.vue'
 import { referenceFor } from '../../lib/molecules'
@@ -186,6 +199,23 @@ const heureInput = ref(
     ? nowHHmm()
     : addMinutesToHHmm(model.value.heureDebut, 15),
 )
+
+// ─── Crise de plus de 24 h : une heure ne suffit pas, chaque prise a aussi son jour ───
+
+const long = computed(() => isLong(model.value))
+const lastDay = computed(() => Math.max(dayOf(momentsOf(model.value).pop()!), ...model.value.medocs.map((p) => p.jour ?? 0)))
+const jourInput = ref(long.value && model.value.heureFin === null && model.value.evolution ? lastDay.value : 0)
+if (jourInput.value > 0) heureInput.value = nowHHmm()
+
+/** Jour choisi, ou déduit de l'heure pour une prise notée avant que la crise ne s'allonge. */
+function dayOfPrise(p: MedocPris): number {
+  return p.jour ?? (intakeDate(model.value, p) > model.value.date ? 1 : 0)
+}
+
+function setNow() {
+  heureInput.value = nowHHmm()
+  if (long.value) jourInput.value = lastDay.value
+}
 
 const searchRef = ref<HTMLInputElement | null>(null)
 const query = ref('')
@@ -214,6 +244,7 @@ function pushPrise(f: MedocFavori) {
     nom: f.nom,
     description: f.description || undefined,
     heure: heureInput.value,
+    ...(long.value ? { jour: jourInput.value } : {}),
     posologieParJour: f.posologieParJour,
     intervalleHeures: f.intervalleHeures,
   }
