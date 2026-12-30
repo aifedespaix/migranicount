@@ -261,7 +261,7 @@ function clearSearch() {
 function remove(index: number) {
   const [removed] = model.value.medocs.splice(index, 1)
   toastStore.add({
-    type: 'info',
+    type: 'removed',
     message: `Prise de ${removed.nom} retirée`,
     group: 'saisie',
     action: {

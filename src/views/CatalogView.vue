@@ -403,8 +403,8 @@ function deleteMedoc(id: string) {
   if (!snapshot) return;
   medocs.deleteMedoc(id);
   toastStore.add({
-    type: "danger",
-    message: `Médicament "${snapshot.nom}" supprimé`,
+    type: "removed",
+    message: `Médicament « ${snapshot.nom} » supprimé`,
     action: { label: "Annuler", handler: () => medocs.restore({ ...snapshot }) },
   });
 }
@@ -412,8 +412,8 @@ function deleteMedoc(id: string) {
 function deleteSymptome(tag: CatalogTag) {
   symptomes.remove(tag.id);
   toastStore.add({
-    type: "danger",
-    message: `Symptôme "${tag.nom}" supprimé`,
+    type: "removed",
+    message: `Symptôme « ${tag.nom} » supprimé`,
     action: { label: "Annuler", handler: () => symptomes.restore(tag) },
   });
 }
@@ -421,8 +421,8 @@ function deleteSymptome(tag: CatalogTag) {
 function deleteDeclencheur(tag: CatalogTag) {
   declencheurs.deleteCustom(tag.id);
   toastStore.add({
-    type: "danger",
-    message: `Déclencheur "${tag.nom}" supprimé`,
+    type: "removed",
+    message: `Déclencheur « ${tag.nom} » supprimé`,
     action: { label: "Annuler", handler: () => declencheurs.restore(tag) },
   });
 }

@@ -42,6 +42,10 @@ onMounted(() => rootRef.value?.focus({ preventScroll: true }))
 @keyframes task-in {
   from { transform: translateX(2rem); opacity: 0; }
 }
+/* Même fondu que d'une page du menu à l'autre (TabPages). */
+@keyframes task-fade {
+  from { transform: translateY(8px); opacity: 0; }
+}
 .task-header {
   display: flex;
   align-items: center;
@@ -103,7 +107,10 @@ h1 {
   min-height: 2.75rem;
 }
 @media (min-width: 768px) {
-  .task { --task-gutter: max(1.5rem, calc((100cqw - var(--page-width)) / 2)); }
+  .task {
+    --task-gutter: max(1.5rem, calc((100cqw - var(--page-width)) / 2));
+    animation: task-fade 0.18s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
   .task-header { padding-block: 1rem 0.75rem; }
   h1 { font-size: 1.35rem; }
 }

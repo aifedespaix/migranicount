@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   computeMigrainesDiff,
   computeCatalogueDiff,
-  buildSyncToasts,
+  buildSyncMessage,
 } from './syncDiff'
 import type { Migraine, MedocFavori } from '../types/migraine'
 
@@ -86,74 +86,22 @@ describe('computeCatalogueDiff', () => {
   })
 })
 
-describe('buildSyncToasts', () => {
-  it('1 migraine ajoutée → toast individuel', () => {
-    const migrainesDiff = {
-      added: [makeMigraine('a', '2024-06-15')],
-      modified: [],
-      removed: [],
-    }
-    const catalogueDiff = { total: 0, items: [] }
-    const msgs = buildSyncToasts(migrainesDiff, catalogueDiff)
-    expect(msgs).toHaveLength(1)
-    expect(msgs[0]).toContain('15/06/2024')
-    expect(msgs[0]).toContain('ajoutée')
-  })
+describe('buildSyncMessage', () => {
+  const none = { total: 0, items: [] }
 
-  it('2 migraines modifiées → 2 toasts individuels', () => {
-    const migrainesDiff = {
-      added: [],
-      modified: [makeMigraine('a', '2024-06-01'), makeMigraine('b', '2024-06-10')],
-      removed: [],
-    }
-    const catalogueDiff = { total: 0, items: [] }
-    const msgs = buildSyncToasts(migrainesDiff, catalogueDiff)
-    expect(msgs).toHaveLength(2)
+  it('rien de supprimé ni de changé au catalogue → pas de message', () => {
+    expect(buildSyncMessage([], none)).toBe('')
   })
-
-  it('4 migraines → 1 toast récap', () => {
-    const migrainesDiff = {
-      added: [
-        makeMigraine('a', '2024-06-01'),
-        makeMigraine('b', '2024-06-02'),
-        makeMigraine('c', '2024-06-03'),
-        makeMigraine('d', '2024-06-04'),
-      ],
-      modified: [],
-      removed: [],
-    }
-    const catalogueDiff = { total: 0, items: [] }
-    const msgs = buildSyncToasts(migrainesDiff, catalogueDiff)
-    expect(msgs).toHaveLength(1)
-    expect(msgs[0]).toContain('4')
-    expect(msgs[0]).toContain('migraine')
+  it('une crise supprimée → sa date', () => {
+    expect(buildSyncMessage([makeMigraine('a', '2024-06-15')], none)).toBe('Crise du 15/06/2024 supprimée depuis un autre appareil')
   })
-
-  it('3 objets catalogue → 3 toasts individuels', () => {
-    const migrainesDiff = { added: [], modified: [], removed: [] }
-    const catalogueDiff = {
-      total: 3,
-      items: ['Doliprane ajouté', 'Stress ajouté', 'Aura ajoutée'],
-    }
-    const msgs = buildSyncToasts(migrainesDiff, catalogueDiff)
-    expect(msgs).toHaveLength(3)
+  it('un élément du catalogue → son nom', () => {
+    expect(buildSyncMessage([], { total: 1, items: ['Stress ajouté'] })).toBe('Stress ajouté')
   })
-
-  it('4 objets catalogue → 1 toast récap', () => {
-    const migrainesDiff = { added: [], modified: [], removed: [] }
-    const catalogueDiff = {
-      total: 4,
-      items: ['A', 'B', 'C', 'D'],
-    }
-    const msgs = buildSyncToasts(migrainesDiff, catalogueDiff)
-    expect(msgs).toHaveLength(1)
-    expect(msgs[0]).toContain('4')
-  })
-
-  it('aucun changement → tableau vide', () => {
-    const migrainesDiff = { added: [], modified: [], removed: [] }
-    const catalogueDiff = { total: 0, items: [] }
-    const msgs = buildSyncToasts(migrainesDiff, catalogueDiff)
-    expect(msgs).toHaveLength(0)
+  it('plusieurs changements → un seul message', () => {
+    const two = [makeMigraine('a', '2024-06-15'), makeMigraine('b', '2024-06-16')]
+    expect(buildSyncMessage(two, none)).toBe('2 crises supprimées depuis un autre appareil')
+    expect(buildSyncMessage([], { total: 3, items: ['A', 'B', 'C'] })).toBe('3 changements dans le catalogue depuis un autre appareil')
+    expect(buildSyncMessage(two, { total: 3, items: ['A', 'B', 'C'] })).toBe("5 changements reçus d'un autre appareil")
   })
 })

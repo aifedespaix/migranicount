@@ -2,61 +2,74 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { newId } from '../utils/uuid'
 
-export type ToastType = 'success' | 'danger' | 'info' | 'pending'
+/** `removed` : suppression réussie. `danger` : une vraie erreur, et rien d'autre. */
+export type ToastType = 'success' | 'removed' | 'info' | 'danger'
 
 export interface Toast {
   id: string
   message: string
   type: ToastType
-  duration: number   // 0 = persistent
+  duration: number   // 0 = reste jusqu'à ce qu'on le ferme
   action?: { label: string; handler: () => void }
   /** Contexte dans lequel l'action a un sens (ex. la saisie ouverte). */
   group?: string
 }
 
 const DEFAULT_DURATION: Record<ToastType, number> = {
-  success: 3500,
+  success: 4000,
+  removed: 4000,
   info: 4000,
-  danger: 8000,
-  pending: 0,
+  danger: 0,
 }
 
 /** Temps laissé pour lire le message et appuyer sur son action. */
 const MIN_ACTION_DURATION = 8000
 
+/** Un seul message à la fois : le nouveau remplace le précédent. */
 export const useToastStore = defineStore('toast', () => {
-  const toasts = ref<Toast[]>([])
+  const current = ref<Toast | null>(null)
+  const waiting = ref<Toast | null>(null)
 
   function add(opts: {
     message: string
     type: ToastType
     duration?: number
-    persistent?: boolean
     action?: { label: string; handler: () => void }
     group?: string
+    /** Sans geste de l'utilisateur : attend la fin du message affiché, pour ne pas lui retirer son « Annuler ». */
+    background?: boolean
   }): string {
     const id = newId()
     const base = DEFAULT_DURATION[opts.type]
     const fallback = opts.action && base > 0 ? Math.max(base, MIN_ACTION_DURATION) : base
-    const duration = opts.persistent ? 0 : (opts.duration ?? fallback)
-    toasts.value.push({ id, message: opts.message, type: opts.type, duration, action: opts.action, group: opts.group })
+    const { message, type, action, group } = opts
+    const toast: Toast = { id, message, type, duration: opts.duration ?? fallback, action, group }
+    if (opts.background && current.value) waiting.value = toast
+    else current.value = toast
     return id
   }
 
+  function next(): void {
+    current.value = waiting.value
+    waiting.value = null
+  }
+
   function remove(id: string): void {
-    toasts.value = toasts.value.filter((t) => t.id !== id)
+    if (waiting.value?.id === id) waiting.value = null
+    if (current.value?.id === id) next()
   }
 
   function removeGroup(group: string): void {
-    toasts.value = toasts.value.filter((t) => t.group !== group)
+    if (waiting.value?.group === group) waiting.value = null
+    if (current.value?.group === group) next()
   }
 
   /** Retire le message avant d'exécuter son action : un double appui ne la lance qu'une fois. */
   function runAction(id: string): void {
-    const action = toasts.value.find((t) => t.id === id)?.action
+    const action = current.value?.id === id ? current.value.action : undefined
     remove(id)
     action?.handler()
   }
 
-  return { toasts, add, remove, removeGroup, runAction }
+  return { current, waiting, add, remove, removeGroup, runAction }
 })

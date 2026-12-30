@@ -32,7 +32,7 @@ defineEmits<{ add: [] }>()
   gap: 0.5rem;
   padding: 0;
   border: none;
-  border-radius: 1.1rem;
+  border-radius: 999px;
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   font: inherit;

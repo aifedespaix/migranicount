@@ -17,7 +17,7 @@ import { hasOpenOverlay, onTaskPage } from './useOverlay'
 import {
   computeMigrainesDiff,
   computeCatalogueDiff,
-  buildSyncToasts,
+  buildSyncMessage,
   type MigrainesDiff,
   type CatalogueDiff,
 } from '../lib/syncDiff'
@@ -97,7 +97,6 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null
 let mergeInFlight = false
 let syncInFlight: Promise<void> | null = null
 let realtimeStarting = false
-let lastFailureMessage = ''
 let followUpTimer: ReturnType<typeof setTimeout> | null = null
 const FOLLOW_UP_MS = 1500
 
@@ -105,8 +104,8 @@ const FOLLOW_UP_MS = 1500
  *  la pastille du menu suffit. */
 function announce(migrainesDiff: MigrainesDiff, catalogueDiff: CatalogueDiff): void {
   if (hasOpenOverlay() || onTaskPage()) return
-  const toastStore = useToastStore()
-  for (const message of buildSyncToasts(migrainesDiff, catalogueDiff)) toastStore.add({ message, type: 'success' })
+  const message = buildSyncMessage(migrainesDiff.removed, catalogueDiff)
+  if (message) useToastStore().add({ message, type: 'info', background: true })
 }
 
 function recordNews(diff: MigrainesDiff): void {
@@ -174,7 +173,7 @@ export function useSync() {
     }
   }
 
-  async function _mergeAndToast(userId: string): Promise<MergeResult> {
+  async function _mergeAndAnnounce(userId: string): Promise<MergeResult> {
     const result: MergeResult = { failedSteps: [], unreachable: false }
     if (mergeInFlight) return result
     mergeInFlight = true
@@ -213,13 +212,7 @@ export function useSync() {
         beforeSympt, afterSympt,
       )
       announce(migrainesDiff, catalogueDiff)
-      const toastStore = useToastStore()
-      const failure = result.failedSteps.length > 0
-        ? `Échec de synchronisation (${result.failedSteps.join(', ')}). Nouvel essai automatique.`
-        : ''
-      // Les essais se répètent : ne signaler un même échec qu'une fois.
-      if (failure && failure !== lastFailureMessage) toastStore.add({ message: failure, type: 'danger' })
-      lastFailureMessage = failure
+      // Un échec se voit dans le bandeau et sur Profil (syncStatus), pas dans un message en plus.
       return result
     } finally {
       mergeInFlight = false
@@ -228,7 +221,7 @@ export function useSync() {
 
   async function mergeOnLogin(): Promise<void> {
     if (!pb.authStore.isValid) return
-    await _mergeAndToast(pb.authStore.record!.id)
+    await _mergeAndAnnounce(pb.authStore.record!.id)
   }
 
   /**
@@ -257,7 +250,7 @@ export function useSync() {
       }
       const userId = pb.authStore.record.id
       await processOutbox()
-      const { failedSteps, unreachable } = await _mergeAndToast(userId)
+      const { failedSteps, unreachable } = await _mergeAndAnnounce(userId)
       if (failedSteps.length > 0) {
         syncStatus.phase = unreachable ? 'offline' : 'error'
         resetSession() // la cause est peut-être une session révoquée : la revérifier au prochain essai

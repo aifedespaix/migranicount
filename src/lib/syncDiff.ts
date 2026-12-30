@@ -67,31 +67,15 @@ function formatMigraineDate(iso: string): string {
   return new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR')
 }
 
-export function buildSyncToasts(migrainesDiff: MigrainesDiff, catalogueDiff: CatalogueDiff): string[] {
-  const msgs: string[] = []
-
-  const totalMigraines =
-    migrainesDiff.added.length + migrainesDiff.modified.length + migrainesDiff.removed.length
-
-  if (totalMigraines > 0 && totalMigraines <= 3) {
-    for (const m of migrainesDiff.added) {
-      msgs.push(`Migraine du ${formatMigraineDate(m.date)} ajoutée depuis un autre appareil`)
-    }
-    for (const m of migrainesDiff.modified) {
-      msgs.push(`Migraine du ${formatMigraineDate(m.date)} mise à jour depuis un autre appareil`)
-    }
-    for (const m of migrainesDiff.removed) {
-      msgs.push(`Migraine du ${formatMigraineDate(m.date)} supprimée depuis un autre appareil`)
-    }
-  } else if (totalMigraines > 3) {
-    msgs.push(`${totalMigraines} migraines synchronisées depuis un autre appareil`)
+/** Message pour ce qui a changé sur un autre appareil, vide s'il n'y a rien à dire. Les crises ajoutées ou
+ *  modifiées n'y sont pas : la pastille de la liste les signale déjà. */
+export function buildSyncMessage(removed: Migraine[], catalogue: CatalogueDiff): string {
+  const total = removed.length + catalogue.total
+  if (total === 0) return ''
+  if (total === 1) {
+    return removed.length ? `Crise du ${formatMigraineDate(removed[0].date)} supprimée depuis un autre appareil` : catalogue.items[0]
   }
-
-  if (catalogueDiff.total > 0 && catalogueDiff.total <= 3) {
-    msgs.push(...catalogueDiff.items)
-  } else if (catalogueDiff.total > 3) {
-    msgs.push(`${catalogueDiff.total} éléments du catalogue synchronisés`)
-  }
-
-  return msgs
+  if (catalogue.total === 0) return `${removed.length} crises supprimées depuis un autre appareil`
+  if (removed.length === 0) return `${catalogue.total} changements dans le catalogue depuis un autre appareil`
+  return `${total} changements reçus d'un autre appareil`
 }

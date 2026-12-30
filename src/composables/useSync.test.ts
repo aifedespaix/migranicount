@@ -32,7 +32,6 @@ import { useSync } from './useSync'
 import { useMigrainesStore } from '../stores/migraines'
 import { useUnseenStore } from '../stores/unseen'
 import { syncStatus } from '../lib/syncStatus'
-import { useToastStore } from '../stores/toast'
 import { listMigraines, listSymptomesCustom, addSymptomeCustom } from '../storage/migraineRepository'
 
 function remoteMigraine(localId: string) {
@@ -63,7 +62,7 @@ beforeEach(() => {
   syncStatus.lastSyncedAt = null
   vi.clearAllMocks()
 
-  tombstonesCol.getFullList.mockRejectedValue(new Error('404: collection "tombstones" not found'))
+  tombstonesCol.getFullList.mockRejectedValue(Object.assign(new Error('404: collection "tombstones" not found'), { status: 404 }))
   migrainesCol.getFullList.mockResolvedValue([remoteMigraine('m1')])
   medocsCol.getFullList.mockResolvedValue([])
   prefsCol.getFirstListItem.mockRejectedValue(Object.assign(new Error('404: not found'), { status: 404 }))
@@ -71,7 +70,7 @@ beforeEach(() => {
 })
 
 describe('useSync mergeOnLogin resilience', () => {
-  it('still merges migraines/medocs/preferences and surfaces a toast when the tombstones step fails', async () => {
+  it('still merges migraines/medocs/preferences and reports the failure when the tombstones step fails', async () => {
     const sync = useSync()
 
     await sync.mergeOnLogin()
@@ -85,8 +84,8 @@ describe('useSync mergeOnLogin resilience', () => {
     expect(merged.map((m) => m.id)).toContain('m1')
     expect(useMigrainesStore().migraines.map((m) => m.id)).toContain('m1')
 
-    const toasts = useToastStore().toasts
-    expect(toasts.some((t) => t.type === 'danger' && t.message.includes('suppressions'))).toBe(true)
+    await sync.syncNow()
+    expect(syncStatus.phase).toBe('error')
   })
 
   it('does not get stuck after a partial failure - a later merge can run again', async () => {

@@ -41,7 +41,7 @@ describe('MigraineForm', () => {
     open()
     await wrapper.find('.task-back').trigger('click')
     expect(useMigrainesStore().migraines).toHaveLength(0)
-    expect(useToastStore().toasts).toHaveLength(0)
+    expect(useToastStore().current).toBeNull()
   })
 
   it('« Annuler » dès la première étape retire la crise déjà enregistrée, « Rétablir » la remet', async () => {
@@ -56,7 +56,7 @@ describe('MigraineForm', () => {
     expect(wrapper.emitted('close')).toHaveLength(1)
 
     const toasts = useToastStore()
-    toasts.runAction(toasts.toasts[0].id)
+    toasts.runAction(toasts.current!.id)
     expect(store.migraines).toHaveLength(1)
   })
 
@@ -64,7 +64,7 @@ describe('MigraineForm', () => {
     open()
     await button('Annuler').trigger('click')
     expect(useMigrainesStore().migraines).toHaveLength(0)
-    expect(useToastStore().toasts).toHaveLength(0)
+    expect(useToastStore().current).toBeNull()
     expect(wrapper.emitted('close')).toHaveLength(1)
   })
 
@@ -120,7 +120,7 @@ describe('MigraineForm', () => {
     const before = store.getById(id)!.updatedAt
     await new Promise((r) => setTimeout(r, 5))
     const toasts = useToastStore()
-    toasts.runAction(toasts.toasts[0].id)
+    toasts.runAction(toasts.current!.id)
     expect(store.getById(id)!.zone).toBe('gauche')
     expect(store.getById(id)!.updatedAt > before).toBe(true)
   })

@@ -59,8 +59,8 @@ const syncAlert = useSyncAlert()
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.2rem;
-  padding-bottom: 0.45rem;
+  gap: 0.1rem;
+  padding-bottom: 0.65rem;
   color: var(--color-muted);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -89,26 +89,30 @@ const syncAlert = useSyncAlert()
 }
 .nav-item:focus-visible {
   outline: 2px solid var(--color-accent);
-  outline-offset: -3px;
-  border-radius: 0.5rem;
+  outline-offset: -4px;
+  border-radius: 1.1rem;
 }
 
-/* Repère : il glisse d'un onglet à l'autre en même temps que les pages. */
+/* Repère : il remplit l'onglet, qui réagit sur toute sa surface, et glisse en même temps que les pages. */
 .nav-marker {
   position: absolute;
   left: 0;
-  top: 0.55rem;
+  top: 0;
   width: 20%;
-  height: 2rem;
+  height: 4.25rem;
+}
+.nav-marker::before,
+.nav-item::before {
+  content: '';
+  position: absolute;
+  inset: 0.3rem 0.25rem;
+  border-radius: 0.9rem;
 }
 .nav-marker::before {
-  content: '';
-  display: block;
-  width: 3.25rem;
-  height: 100%;
-  margin: 0 auto;
-  border-radius: 1rem;
   background: color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+.nav-item:active::before {
+  background: color-mix(in srgb, var(--color-muted) 16%, transparent);
 }
 .nav-marker--settling {
   transition: transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -125,11 +129,12 @@ const syncAlert = useSyncAlert()
   background: var(--color-surface);
   color: var(--color-accent);
   box-shadow: inset 0 0 0 2px var(--color-accent), 0 0 0 0.3rem var(--color-surface);
-  transition: background 0.2s ease, color 0.2s ease;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .nav-item--main.router-link-active .nav-icon {
   background: var(--color-accent);
   color: var(--color-accent-contrast);
+  box-shadow: none;
 }
 .nav-news {
   top: -0.1rem;

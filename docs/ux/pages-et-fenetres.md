@@ -26,6 +26,12 @@ Un champ seul (renommer un symptôme) se modifie sur place. Un choix de date ou 
 | Fiche d'un médicament | petit dialogue | fenêtre | un coup d'œil, rien à répondre |
 | Déconnexion, import, suppression du compte, saisie non enregistrée, reprise de saisie | dialogues | dialogues | une réponse est nécessaire |
 
+## Messages
+
+- Un message (`toastStore.add`) confirme ce que l'utilisateur vient de faire. Un seul à la fois, avec « Annuler » dès que c'est possible.
+- `removed` pour une suppression réussie, `danger` pour une vraie erreur seulement : elle reste jusqu'à ce qu'on la ferme.
+- Une erreur de champ s'affiche sous le champ. Une panne durable va dans un bandeau. Une crise venue d'ailleurs va dans la pastille de Liste.
+
 ## Règles techniques
 
 - Jamais deux fenêtres superposées : une seconde vue se met dans la même fenêtre (`back`). Un dialogue peut passer par-dessus.

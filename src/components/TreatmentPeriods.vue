@@ -25,6 +25,7 @@
         <input v-model="editing.ongoing" type="checkbox" />
         Toujours en cours
       </label>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
         <AppButton type="button" variant="muted" ghost @click="editing = null">Annuler</AppButton>
         <AppButton type="button" variant="primary" ghost @click="commit">
@@ -40,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import AppButton from './AppButton.vue'
 import { periodsOverlap } from '../lib/periodMerge'
@@ -57,6 +58,8 @@ const toastStore = useToastStore()
 const periods = computed(() => store.favoris.find((m) => m.id === props.medocId)?.treatmentPeriods ?? [])
 
 const editing = ref<{ id: string | null; startDate: string; endDate: string; ongoing: boolean } | null>(null)
+const error = ref('')
+watch(editing, () => { error.value = '' }, { deep: true })
 
 function add() {
   editing.value = { id: null, startDate: todayISO(), endDate: '', ongoing: true }
@@ -66,7 +69,11 @@ function edit(p: TreatmentPeriod) {
 }
 function remove(p: TreatmentPeriod) {
   store.removePeriod(props.medocId, p.id)
-  toastStore.add({ type: 'danger', message: 'Période supprimée' })
+  toastStore.add({
+    type: 'removed',
+    message: 'Période supprimée',
+    action: { label: 'Annuler', handler: () => store.addPeriod(props.medocId, { startDate: p.startDate, endDate: p.endDate }) },
+  })
 }
 
 /** Enregistre la période en cours de saisie. Faux si elle est incorrecte. */
@@ -74,16 +81,16 @@ function commit(): boolean {
   if (!editing.value) return true
   const { id, startDate, endDate, ongoing } = editing.value
   if (!startDate) {
-    toastStore.add({ type: 'danger', message: 'Indique la date de début de la période' })
+    error.value = 'Indique la date de début de la période.'
     return false
   }
   const period = { startDate, endDate: ongoing ? null : endDate || null }
   if (period.endDate && period.endDate < startDate) {
-    toastStore.add({ type: 'danger', message: 'La date de fin doit être postérieure à la date de début' })
+    error.value = 'La date de fin doit être après la date de début.'
     return false
   }
   if (periods.value.some((p) => p.id !== id && periodsOverlap(p, period))) {
-    toastStore.add({ type: 'danger', message: 'Cette période chevauche une période existante pour ce médicament' })
+    toastStore.add({ type: 'info', message: 'Période enregistrée, mais elle en chevauche une autre pour ce médicament' })
   }
   if (id === null) store.addPeriod(props.medocId, period)
   else store.updatePeriod(props.medocId, id, period)
@@ -157,6 +164,12 @@ li button.danger {
   height: 1.25rem;
   margin: 0;
   accent-color: var(--color-accent);
+}
+.error {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-danger);
 }
 .actions {
   display: flex;

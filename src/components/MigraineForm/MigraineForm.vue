@@ -320,7 +320,7 @@ function cancelCreation() {
   clearDraft()
   if (saved || engaged || resumed) {
     toastStore.add({
-      type: 'info',
+      type: 'removed',
       message: 'Crise annulée',
       action: {
         label: 'Rétablir',
@@ -343,7 +343,7 @@ function executeDelete() {
   toastStore.removeGroup('saisie')
   migraines.remove(props.editId)
   toastStore.add({
-    type: 'danger',
+    type: 'removed',
     message: `Crise du ${formatMigraineTitleDate(snapshot.date)} supprimée`,
     action: {
       label: 'Annuler',

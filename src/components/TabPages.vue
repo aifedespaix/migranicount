@@ -41,6 +41,8 @@ const views: Record<TabName, Component> = {
 
 /** À garder égal à la durée de `.tab-page--settling`. */
 const SETTLE_MS = 260
+/** Écran large : la barre du bas et le balayage disparaissent, le menu est vertical. */
+const wide = window.matchMedia('(min-width: 768px)')
 
 const route = useRoute()
 const router = useRouter()
@@ -106,12 +108,38 @@ function noMotion(): boolean {
   )
 }
 
+/** À la souris, rien ne suit le doigt : la page cède la place sur place, dans un fondu court. */
+function fadeTo(i: number) {
+  const leaving = pages[motion.from]
+  const entering = pages[i]
+  rest(i)
+  if (typeof entering?.animate !== 'function') return
+  fades.forEach((a) => a.cancel())
+  fades = [
+    entering.animate(
+      [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 180, delay: 60, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'backwards' },
+    ),
+  ]
+  if (leaving) {
+    fades.push(leaving.animate(
+      [{ opacity: 1, visibility: 'visible' }, { opacity: 0, visibility: 'visible' }],
+      { duration: 80 },
+    ))
+  }
+}
+let fades: Animation[] = []
+
 async function slideTo(i: number) {
   finishNow()
   openAtTop(i)
   mounted.add(i)
   if (i < 0 || motion.from < 0 || noMotion()) {
     rest(i)
+    return
+  }
+  if (wide.matches) {
+    fadeTo(i)
     return
   }
   motion.to = i
@@ -156,8 +184,7 @@ function onStart(e: TouchEvent) {
   drag = null
   const target = e.target as Element
   if (e.touches.length !== 1 || current.value < 0 || hasOpenOverlay()) return
-  // La barre du bas disparaît sur écran large, où le menu est vertical.
-  if (!window.matchMedia('(max-width: 767px)').matches) return
+  if (wide.matches) return
   if (target.closest('input, textarea, select, [contenteditable]')) return
   const { clientX: x, clientY: y } = e.touches[0]
   drag = { x, y, target, locked: false, lastX: x, lastT: e.timeStamp, velocity: 0 }
