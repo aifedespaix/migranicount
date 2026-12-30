@@ -1,8 +1,14 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { listMigraines, saveMigraine, deleteMigraine, getMigraine, recordTombstone, restoreMigraine } from '../storage/migraineRepository'
 import { pb } from '../lib/pocketbase'
 import { enqueue } from '../lib/syncOutbox'
+import {
+  addRemovedCopies, dropRemovedCopies, listDistinctPairs, listRemovedCopies, markDistinct, unmarkDistinct,
+  type RemovedCopies,
+} from '../storage/duplicatesRepository'
+import { findDuplicates } from '../utils/duplicates'
+import { newId } from '../utils/uuid'
 import type { Migraine } from '../types/migraine'
 import type { DuplicateGroup } from '../utils/duplicates'
 
@@ -10,6 +16,9 @@ type MigraineInput = Omit<Migraine, 'id' | 'createdAt' | 'updatedAt'> & { id?: s
 
 export const useMigrainesStore = defineStore('migraines', () => {
   const migraines = ref<Migraine[]>(listMigraines())
+  const distinctPairs = ref<string[]>(listDistinctPairs())
+  const removedCopies = ref<RemovedCopies[]>(listRemovedCopies())
+  const duplicates = computed(() => findDuplicates(migraines.value, distinctPairs.value))
 
   function save(input: MigraineInput): Migraine {
     const result = saveMigraine(input)
@@ -40,12 +49,19 @@ export const useMigrainesStore = defineStore('migraines', () => {
     save({ ...m, notes: m.notes ?? '', intensiteParDefaut: m.intensiteParDefaut })
   }
 
-  /** Remplace chaque groupe de copies par sa version fusionnée. Renvoie la fonction d'annulation. */
+  /** Remplace chaque groupe de copies par la crise retenue. Renvoie la fonction d'annulation. */
   function mergeDuplicates(groups: DuplicateGroup[]): () => void {
+    const entryIds: string[] = []
     for (const { merged, originals } of groups) {
+      const copies = originals.filter((m) => m.id !== merged.id)
+      // Mises de côté avant la suppression : une interruption entre les deux ne fait rien perdre.
+      const entry = { id: newId(), removedAt: new Date().toISOString(), copies }
+      addRemovedCopies(entry)
+      entryIds.push(entry.id)
       save(merged)
-      for (const m of originals) if (m.id !== merged.id) remove(m.id)
+      for (const m of copies) remove(m.id)
     }
+    removedCopies.value = listRemovedCopies()
     return () => {
       for (const { merged, originals } of groups) {
         for (const m of originals) {
@@ -53,6 +69,25 @@ export const useMigrainesStore = defineStore('migraines', () => {
           else restore(m)
         }
       }
+      entryIds.forEach(dropRemovedCopies)
+      removedCopies.value = listRemovedCopies()
+    }
+  }
+
+  /** Remet dans la liste des copies retirées. La crise gardée reste telle qu'elle est aujourd'hui. */
+  function recoverCopies(entry: RemovedCopies): void {
+    entry.copies.forEach(restore)
+    dropRemovedCopies(entry.id)
+    removedCopies.value = listRemovedCopies()
+  }
+
+  /** Ces crises sont bien différentes : ne plus les signaler. Renvoie la fonction d'annulation. */
+  function keepAllDistinct(ids: string[]): () => void {
+    markDistinct(ids)
+    distinctPairs.value = listDistinctPairs()
+    return () => {
+      unmarkDistinct(ids)
+      distinctPairs.value = listDistinctPairs()
     }
   }
 
@@ -64,5 +99,8 @@ export const useMigrainesStore = defineStore('migraines', () => {
     migraines.value = listMigraines()
   }
 
-  return { migraines, save, remove, restore, revertTo, mergeDuplicates, getById, refresh }
+  return {
+    migraines, duplicates, removedCopies, save, remove, restore, revertTo, mergeDuplicates, recoverCopies,
+    keepAllDistinct, getById, refresh,
+  }
 })

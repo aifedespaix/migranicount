@@ -13,46 +13,41 @@
     </div>
 
     <template v-else>
-      <DuplicatesNotice :migraines="migraines.migraines" class="list-duplicates" />
+      <DuplicatesNotice :count="migraines.duplicates.length" class="list-duplicates" @open="openDuplicates()" />
 
       <div class="filters">
-        <input
-          v-model="keyword"
-          type="search"
-          class="filter-input"
-          placeholder="Rechercher"
-          aria-label="Rechercher par médicament, note, symptôme, déclencheur ou zone"
-        />
-        <button
-          type="button"
-          class="period-toggle"
-          :class="{ active: hasPeriod }"
-          :aria-expanded="periodOpen"
-          aria-controls="period-fields"
-          @click="periodOpen = !periodOpen"
-        >
-          <CalendarDays :size="16" />
-          {{ periodLabel }}
-        </button>
-        <button
-          v-if="hasPeriod"
-          type="button"
-          class="period-clear"
-          aria-label="Effacer la période"
-          @click="clearPeriod"
-        >
-          <X :size="18" />
+        <div class="search">
+          <Search :size="18" class="search-icon" aria-hidden="true" />
+          <input
+            v-model="filters.keyword"
+            type="search"
+            class="filter-input"
+            placeholder="Rechercher"
+            aria-label="Rechercher par médicament, note, symptôme, déclencheur ou zone"
+          />
+        </div>
+        <button type="button" class="filter-btn" :class="{ active: chips.length }" @click="filtersOpen = true">
+          <SlidersHorizontal :size="18" />
+          Filtrer
+          <span v-if="chips.length" class="filter-badge" :aria-label="plural(chips.length, 'filtre actif', 'filtres actifs')">{{ chips.length }}</span>
         </button>
       </div>
-      <div v-if="periodOpen" id="period-fields" class="date-range">
-        <div class="date-range-field">
-          <span class="date-range-label">Du</span>
-          <DateField v-model="dateFrom" />
-        </div>
-        <div class="date-range-field">
-          <span class="date-range-label">Au</span>
-          <DateField v-model="dateTo" />
-        </div>
+
+      <div v-if="isFiltered" class="active-filters">
+        <span class="result-count" role="status">
+          {{ filtered.length }} sur {{ plural(sorted.length, "crise") }}
+        </span>
+        <button
+          v-for="c in chips"
+          :key="c.key"
+          type="button"
+          class="chip"
+          :aria-label="`Retirer le filtre ${c.label}`"
+          @click="c.remove()"
+        >
+          {{ c.label }}
+          <X :size="14" />
+        </button>
       </div>
 
       <div v-if="filtered.length === 0" class="empty-state">
@@ -73,6 +68,8 @@
               v-for="m in g.items"
               :key="m.id"
               :migraine="m"
+              :duplicated="duplicatedIds.has(m.id)"
+              @compare="openDuplicates(m.id)"
               @click="editId = m.id"
               @end="ending = m"
             />
@@ -81,6 +78,15 @@
       </template>
     </template>
 
+    <ListFiltersSheet
+      v-if="filtersOpen"
+      v-model="filters"
+      :migraines="sorted"
+      :count="filtered.length"
+      @reset="resetFilters"
+      @close="filtersOpen = false"
+    />
+    <DuplicatesSheet v-if="duplicatesOpen" :focus-id="focusId" @close="duplicatesOpen = false" />
     <MigraineFormModal v-if="editId" :edit-id="editId" @close="editId = null" />
     <EndMigraineSheet v-if="ending" :migraine="ending" @close="ending = null" />
     <MigraineFormModal v-if="addFormOpen" @close="addFormOpen = false" />
@@ -89,40 +95,42 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { CalendarDays, X } from "lucide-vue-next";
+import { Search, SlidersHorizontal, X } from "lucide-vue-next";
 import DuplicatesNotice from "../components/DuplicatesNotice.vue";
-import DateField from "../components/DateField.vue";
+import DuplicatesSheet from "../components/DuplicatesSheet.vue";
+import ListFiltersSheet from "../components/ListFiltersSheet.vue";
 import MigraineFormModal from "../components/MigraineForm/MigraineFormModal.vue";
 import MigraineListItem from "../components/MigraineListItem.vue";
 import EndMigraineSheet from "../components/EndMigraineSheet.vue";
 import type { Migraine } from "../types/migraine";
 import { useMigrainesStore } from "../stores/migraines";
-import { formatDateFr, formatMonth } from "../utils/date";
+import { formatMonth } from "../utils/date";
 import { plural } from "../utils/text";
-import { filterMigraines } from "../utils/migraineFilters";
+import {
+  CHOICE_KEYS,
+  emptyFilters,
+  filterChoices,
+  filterMigraines,
+  periodLabel,
+  type ListFilters,
+} from "../utils/migraineFilters";
 
 const migraines = useMigrainesStore();
 const editId = ref<string | null>(null);
 const addFormOpen = ref(false);
 const ending = ref<Migraine | null>(null);
-const keyword = ref("");
-const dateFrom = ref("");
-const dateTo = ref("");
-const periodOpen = ref(false);
+const filters = ref<ListFilters>(emptyFilters());
+const filtersOpen = ref(false);
+const duplicatesOpen = ref(false);
+const focusId = ref<string | undefined>();
 
-const hasPeriod = computed(() => !!dateFrom.value || !!dateTo.value);
-const periodLabel = computed(() => {
-  const from = formatDateFr(dateFrom.value);
-  const to = formatDateFr(dateTo.value);
-  if (from && to) return `${from} – ${to}`;
-  if (from) return `Depuis le ${from}`;
-  if (to) return `Jusqu'au ${to}`;
-  return "Période";
-});
+const duplicatedIds = computed(
+  () => new Set(migraines.duplicates.flat().map((m) => m.id)),
+);
 
-function clearPeriod() {
-  dateFrom.value = "";
-  dateTo.value = "";
+function openDuplicates(id?: string) {
+  focusId.value = id;
+  duplicatesOpen.value = true;
 }
 
 const sorted = computed(() =>
@@ -131,13 +139,34 @@ const sorted = computed(() =>
   ),
 );
 
-const filtered = computed(() =>
-  filterMigraines(sorted.value, {
-    keyword: keyword.value,
-    dateFrom: dateFrom.value,
-    dateTo: dateTo.value,
-  }),
-);
+const filtered = computed(() => filterMigraines(sorted.value, filters.value));
+
+/** Filtres actifs, chacun retirable d'un appui (la recherche garde son propre champ). */
+const chips = computed(() => {
+  const f = filters.value;
+  const list: { key: string; label: string; remove: () => void }[] = [];
+  const period = periodLabel(f);
+  if (period) {
+    list.push({
+      key: "periode",
+      label: period,
+      remove: () => Object.assign(f, { periode: "", dateFrom: "", dateTo: "" }),
+    });
+  }
+  for (const key of CHOICE_KEYS) {
+    if (!f[key].length) continue;
+    const labels = new Map(filterChoices(sorted.value, f, key).map((c) => [c.value, c.label]));
+    for (const value of f[key]) {
+      list.push({
+        key: `${key}:${value}`,
+        label: labels.get(value) ?? value,
+        remove: () => (f[key] = f[key].filter((v) => v !== value)),
+      });
+    }
+  }
+  return list;
+});
+const isFiltered = computed(() => chips.value.length > 0 || !!filters.value.keyword.trim());
 
 const months = computed(() => {
   const groups: { month: string; items: Migraine[] }[] = [];
@@ -151,8 +180,7 @@ const months = computed(() => {
 });
 
 function resetFilters() {
-  keyword.value = "";
-  clearPeriod();
+  filters.value = emptyFilters();
 }
 </script>
 
@@ -192,58 +220,88 @@ h1 {
   margin-bottom: 0.75rem;
 }
 .filters {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
-  flex-wrap: wrap;
   gap: 0.5rem;
+  padding: 0.5rem 0;
+  background: var(--color-bg);
+}
+.search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.search-icon {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  transform: translateY(-50%);
+  color: var(--color-muted);
+  pointer-events: none;
 }
 .filter-input {
-  flex: 1;
-  min-width: 9rem;
+  width: 100%;
   min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--color-muted);
+  padding: 0.5rem 0.75rem 0.5rem 2.4rem;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--color-muted) 55%, transparent);
   background: var(--color-surface);
   color: var(--color-text);
+  font: inherit;
   font-size: 1rem;
   box-sizing: border-box;
 }
-.period-toggle,
-.period-clear {
+.filter-btn,
+.chip {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 0.4rem;
-  min-width: 2.75rem;
   min-height: 2.75rem;
-  padding: 0 0.75rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--color-muted);
+  border: 1px solid color-mix(in srgb, var(--color-muted) 55%, transparent);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   font-size: 0.9rem;
   cursor: pointer;
 }
-.period-toggle.active {
+.filter-btn {
+  flex-shrink: 0;
+  padding: 0 0.9rem;
+  border-radius: 0.75rem;
+}
+.filter-btn.active,
+.chip {
   border-color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface));
 }
-.date-range {
+.filter-badge {
+  min-width: 1.35rem;
+  border-radius: 1rem;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.35rem;
+  text-align: center;
+}
+.active-filters {
   display: flex;
-  gap: 0.75rem;
   flex-wrap: wrap;
-  margin-top: 0.75rem;
-}
-.date-range-field {
-  display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  padding-top: 0.25rem;
 }
-.date-range-label {
-  min-width: 1.5rem;
+.chip {
+  padding: 0 0.75rem;
+  border-radius: 1.5rem;
   font-size: 0.85rem;
+}
+.result-count {
+  margin-right: 0.35rem;
   color: var(--color-muted);
+  font-size: 0.88rem;
 }
 .month-title {
   display: flex;

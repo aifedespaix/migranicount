@@ -44,6 +44,11 @@
         <span v-if="migraine.declencheurs.length > 2" class="footer-more">+{{ migraine.declencheurs.length - 2 }}</span>
       </div>
 
+      <button v-if="duplicated" type="button" class="dup-link" @click="$emit('compare')">
+        <Copy :size="14" />
+        En double, comparer
+      </button>
+
       <div v-if="missingCount > 0" class="card-incomplete">
         <AppTooltip :content="incompleteTooltip" placement="top">
           <AlertCircle :size="12" class="incomplete-icon" />
@@ -60,12 +65,12 @@ import type { Migraine } from '../types/migraine'
 import { intensityColor as intensityColorFn } from '../utils/intensity'
 import { zoneLabel as zoneLabelFn } from '../utils/zone'
 import { isEndMissing, stepMissingCount } from '../utils/stepValidation'
-import { AlertCircle, Check } from 'lucide-vue-next'
+import { AlertCircle, Check, Copy } from 'lucide-vue-next'
 import { durationLabel } from '../utils/ongoing'
 import AppTooltip from './AppTooltip.vue'
 
-const props = defineProps<{ migraine: Migraine }>()
-defineEmits<{ click: []; end: [] }>()
+const props = defineProps<{ migraine: Migraine; duplicated?: boolean }>()
+defineEmits<{ click: []; end: []; compare: [] }>()
 
 const dateLabel = computed(() => formatDateWithYear(props.migraine.date))
 const recent = computed(() => {
@@ -151,6 +156,7 @@ const incompleteTooltip = computed(() => {
   outline-offset: -2px;
 }
 .end-btn,
+.dup-link,
 .card-incomplete :deep(*) {
   position: relative;
   z-index: 1;
@@ -210,6 +216,21 @@ const incompleteTooltip = computed(() => {
   font: inherit;
   font-size: 0.82rem;
   font-weight: 600;
+  cursor: pointer;
+}
+.dup-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--color-info);
+  border-radius: 1.5rem;
+  background: color-mix(in srgb, var(--color-info) 10%, transparent);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.82rem;
   cursor: pointer;
 }
 .badge-avortee {

@@ -15,9 +15,11 @@
       </button>
     </div>
     <!-- La liste affiche déjà son propre avis, pour toutes les crises. -->
-    <DuplicatesNotice v-if="route.name !== 'liste'" :migraines="ongoing" />
+    <DuplicatesNotice v-if="route.name !== 'liste'" :count="ongoingDuplicates" @open="comparing = true" />
     <EndMigraineSheet v-if="ending" :migraine="ending" @close="ending = null" />
   </div>
+  <!-- Hors du bandeau : garder une version terminée peut le faire disparaître pendant la comparaison. -->
+  <DuplicatesSheet v-if="comparing" @close="comparing = false" />
 </template>
 
 <script setup lang="ts">
@@ -26,6 +28,7 @@ import { useRoute } from 'vue-router'
 import { useNow } from '@vueuse/core'
 import { Check, ChevronRight } from 'lucide-vue-next'
 import DuplicatesNotice from './DuplicatesNotice.vue'
+import DuplicatesSheet from './DuplicatesSheet.vue'
 import EndMigraineSheet from './EndMigraineSheet.vue'
 import { useMigrainesStore } from '../stores/migraines'
 import { formatDuration, formatMigraineTitleDate } from '../utils/date'
@@ -38,8 +41,12 @@ const route = useRoute()
 const migraines = useMigrainesStore()
 const now = useNow({ interval: 60_000 })
 const ending = ref<Migraine | null>(null)
+const comparing = ref(false)
 
 const ongoing = computed(() => ongoingMigraines(migraines.migraines))
+const ongoingDuplicates = computed(
+  () => migraines.duplicates.filter((g) => g.some((m) => m.heureFin === null)).length,
+)
 // Les copies d'une même crise n'occupent qu'une ligne : elles sont signalées juste en dessous.
 const shown = computed(() =>
   ongoing.value.filter(
