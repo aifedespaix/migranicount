@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { clearPrefsCache } from '../lib/pbSync'
 import { pb } from '../lib/pocketbase'
 import { resetSession } from '../lib/session'
+import { useUnseenStore } from './unseen'
 import { resetSyncStatus, syncStatus } from '../lib/syncStatus'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -25,6 +26,7 @@ export const useAuthStore = defineStore('auth', () => {
     clearPrefsCache()
     resetSession()
     resetSyncStatus()
+    useUnseenStore().clear()
     pb.authStore.clear()
   }
 

@@ -17,6 +17,7 @@
       <span class="nav-icon">
         <component :is="tab.icon" :size="tab.name === 'stats' ? 26 : 22" aria-hidden="true" />
         <span v-if="tab.name === 'profil' && syncAlert" class="nav-alert"></span>
+        <NewsBadge v-if="tab.name === 'liste'" class="nav-news" />
       </span>
       <span class="nav-label">{{ tab.label }}</span>
       <span v-if="tab.name === 'profil' && syncAlert" class="sr-only">, synchronisation à vérifier</span>
@@ -28,6 +29,7 @@
 import { useRoute } from 'vue-router'
 import { TABS } from '../navigation'
 import { tabMotion, tabPosition } from '../composables/useTabMotion'
+import NewsBadge from './NewsBadge.vue'
 import { useSyncAlert } from '../composables/useSyncLabel'
 
 defineEmits<{ reselect: [] }>()
@@ -128,6 +130,11 @@ const syncAlert = useSyncAlert()
 .nav-item--main.router-link-active .nav-icon {
   background: var(--color-accent);
   color: var(--color-accent-contrast);
+}
+.nav-news {
+  top: -0.1rem;
+  left: 50%;
+  margin-left: 0.3rem;
 }
 .nav-alert {
   position: absolute;

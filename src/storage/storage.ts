@@ -1,7 +1,11 @@
 const PREFIX = 'migracount:'
 
+export function storageKey(key: string): string {
+  return PREFIX + key
+}
+
 export function getJSON<T>(key: string, fallback: T): T {
-  const raw = localStorage.getItem(PREFIX + key)
+  const raw = localStorage.getItem(storageKey(key))
   if (raw === null) return fallback
   try {
     return JSON.parse(raw) as T
@@ -11,5 +15,5 @@ export function getJSON<T>(key: string, fallback: T): T {
 }
 
 export function setJSON<T>(key: string, value: T): void {
-  localStorage.setItem(PREFIX + key, JSON.stringify(value))
+  localStorage.setItem(storageKey(key), JSON.stringify(value))
 }
