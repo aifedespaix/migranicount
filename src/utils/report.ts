@@ -3,18 +3,35 @@ import { formatDateFr, formatDuration, toISODate } from './date'
 import { countMedicationDays, countMigraineDays, endOf, intakeDate, migraineDates } from './migraineDays'
 import { kindOfMed, KIND_LABELS, monthlyLimit } from './medicationOveruse'
 import { isRated, symptomFrequency, triggerFrequency, zoneDistribution } from './stats'
-import { DAYS_PER_MONTH, formatDecimal, inWindow, windowLength, type DateWindow } from './statsOverview'
+import {
+  bucketTitle, calendarBuckets, daysPerMonth, firstDate, formatDecimal, inWindow, type DateWindow,
+} from './statsOverview'
 import { treatmentChanges, type TreatmentChange } from './treatmentChange'
 import { plural } from './text'
 import { zoneLabel } from './zone'
 
-export type ReportMonths = 3 | 6 | 12
+/** Un nombre de mois, ou une date de début. */
+export type ReportPeriod = 3 | 6 | 12 | { from: string }
 
 /** À partir de ce jour, le mois en cours compte parmi les mois demandés ; avant, il s'y ajoute. */
 const MIDDLE_OF_MONTH = 15
 const TABLE_MONTHS = 3
 const CHART_MONTHS = 6
+/** Au-delà, une barre par trimestre, puis par an : le graphique reste lisible sur un téléphone. */
+const MAX_MONTH_BARS = 13
+const MAX_QUARTER_BARS = 13
 const MAX_MEDS = 5
+
+export interface ReportBar {
+  key: string
+  /** Sous la barre : « oct. », « T3 », « 2026 ». */
+  short: string
+  long: string
+  /** Jours de migraine du mois, ou moyenne par mois du trimestre ou de l'année. */
+  value: number
+  partial: boolean
+  inPeriod: boolean
+}
 
 export interface ReportMonth extends DateWindow {
   key: string
@@ -57,8 +74,10 @@ export interface Report {
   duration: { median: number; min: number; max: number } | null
   /** Crises qui ont arrêté les activités, parmi celles où la question a une réponse. */
   stopped: { crises: number; answered: number } | null
-  /** Mois du graphique, du plus ancien au plus récent. */
-  chart: ReportMonth[]
+  /** Barres du graphique, de la plus ancienne à la plus récente. */
+  chart: ReportBar[]
+  /** Ce que valent les barres, ou ce que signifie l'astérisque. */
+  chartNote: string
   tableMonths: ReportMonth[]
   meds: ReportMed[]
   otherMeds: number
@@ -73,8 +92,6 @@ export interface Report {
   limits: string[]
 }
 
-const round1 = (n: number) => Math.round(n * 10) / 10
-
 function median(values: number[]): number {
   const s = [...values].sort((a, b) => a - b)
   const mid = Math.floor(s.length / 2)
@@ -86,8 +103,9 @@ function spread(values: number[]) {
   return { median: median(values), min: Math.min(...values), max: Math.max(...values) }
 }
 
-export function reportWindow(months: ReportMonths, today: Date): DateWindow {
-  const full = today.getDate() >= MIDDLE_OF_MONTH ? months - 1 : months
+export function reportWindow(period: ReportPeriod, today: Date): DateWindow {
+  if (typeof period === 'object') return { start: period.from, end: toISODate(today) }
+  const full = today.getDate() >= MIDDLE_OF_MONTH ? period - 1 : period
   return {
     start: toISODate(new Date(today.getFullYear(), today.getMonth() - full, 1)),
     end: toISODate(today),
@@ -110,18 +128,15 @@ function assignLetters(noms: string[]): Map<string, string> {
 export function buildReport(
   crises: Migraine[],
   medocs: MedocFavori[],
-  months: ReportMonths,
+  period: ReportPeriod,
   today: Date = new Date(),
 ): Report | null {
   if (!crises.length) return null
-  const requested = reportWindow(months, today)
-  const trackedSince = crises.reduce((min, m) => (m.date < min ? m.date : min), crises[0].date)
+  const requested = reportWindow(period, today)
+  const trackedSince = firstDate(crises, crises[0].date)
   const window = { start: trackedSince > requested.start ? trackedSince : requested.start, end: requested.end }
   if (window.start > window.end) return null
   const shown = inWindow(crises, window)
-  const length = windowLength(window)
-  // Moins d'un mois de suivi : le nombre constaté, sans le prolonger.
-  const monthly = (days: number) => round1((days * DAYS_PER_MONTH) / Math.max(length, DAYS_PER_MONTH))
   const migraineDays = countMigraineDays(crises, window)
 
   const monthAt = (back: number): ReportMonth => {
@@ -129,24 +144,42 @@ export function buildReport(
     const last = new Date(first.getFullYear(), first.getMonth() + 1, 0)
     const start = toISODate(first)
     const end = toISODate(last)
+    // Une période qui commence en cours de mois ne compte ce mois qu'à partir de là, partout dans le bilan.
+    const cut = requested.start > start && requested.start <= end
     return {
       key: start.slice(0, 7),
       start,
       end,
       short: first.toLocaleDateString('fr-FR', { month: 'short' }),
       long: first.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }),
-      migraineDays: countMigraineDays(crises, { start, end }),
-      partial: end > window.end || trackedSince > start,
-      inPeriod: start >= requested.start,
+      migraineDays: countMigraineDays(crises, { start: cut ? requested.start : start, end }),
+      partial: end > window.end || trackedSince > start || cut,
+      inPeriod: end >= requested.start,
     }
   }
   const periodMonths = Math.round(
     (today.getFullYear() * 12 + today.getMonth()) -
       (Number(requested.start.slice(0, 4)) * 12 + Number(requested.start.slice(5, 7)) - 1),
   ) + 1
-  const chart = Array.from({ length: Math.max(CHART_MONTHS, periodMonths) }, (_, i, a = Math.max(CHART_MONTHS, periodMonths)) => monthAt(a - 1 - i))
+  const shownMonths = Math.max(CHART_MONTHS, Math.min(periodMonths, MAX_MONTH_BARS))
+  const recent = Array.from({ length: shownMonths }, (_, i) => monthAt(shownMonths - 1 - i))
     .filter((m) => m.end >= trackedSince)
-  const tableMonths = chart.slice(-TABLE_MONTHS)
+  const tableMonths = recent.filter((m) => m.inPeriod).slice(-TABLE_MONTHS)
+
+  let chart: ReportBar[] = recent.map((m) => ({ ...m, value: m.migraineDays }))
+  let chartNote = recent.some((m) => m.partial) ? '* mois incomplet' : ''
+  if (calendarBuckets(window, 1).length > MAX_MONTH_BARS) {
+    const months = calendarBuckets(window, 3).length <= MAX_QUARTER_BARS ? 3 : 12
+    chartNote = months === 3 ? 'Moyenne de chaque trimestre (T1 : janvier à mars)' : 'Moyenne de chaque année'
+    chart = calendarBuckets(window, months).map(({ first, start, end }) => ({
+      key: toISODate(first),
+      short: months === 12 || first.getMonth() === 0 ? String(first.getFullYear()) : `T${first.getMonth() / 3 + 1}`,
+      long: bucketTitle(first, months),
+      value: daysPerMonth(countMigraineDays(crises, { start, end }), { start, end }),
+      partial: false,
+      inPeriod: true,
+    }))
+  }
 
   // Médicaments pris pendant la période, du plus au moins utilisé.
   const byMed = new Map<string, { nom: string; dates: Set<string>; relief: ReportMed['relief'] }>()
@@ -196,7 +229,7 @@ export function buildReport(
           day: i + 1,
           level: levels.get(iso) ?? 0,
           meds: kept.filter((m) => m.dates.has(iso)).map((m) => letters.get(m.nom)!),
-          outside: iso < trackedSince || iso > window.end,
+          outside: iso < window.start || iso > window.end,
         }
       }),
     }
@@ -210,6 +243,8 @@ export function buildReport(
   const answered = shown.filter((m) => typeof m.activitesArretees === 'boolean')
 
   const limits: string[] = []
+  if (window.start > trackedSince && !window.start.endsWith('-01'))
+    limits.push(`Le premier mois est compté à partir du ${longDate(window.start)}.`)
   const noEnd = shown.length - durations.length
   if (noEnd) limits.push(`${plural(noEnd, 'crise')} sans heure de fin, ${noEnd > 1 ? 'comptées' : 'comptée'} pour un seul jour.`)
   const unrated = shown.length - rated.length
@@ -222,12 +257,13 @@ export function buildReport(
     startsLate: trackedSince > requested.start,
     crises: shown.length,
     migraineDays,
-    perMonth: monthly(migraineDays),
-    medicationPerMonth: monthly(countMedicationDays(crises, window)),
+    perMonth: daysPerMonth(migraineDays, window),
+    medicationPerMonth: daysPerMonth(countMedicationDays(crises, window), window),
     intensity: spread(rated.map((m) => m.intensite)),
     duration: spread(durations),
     stopped: answered.length ? { crises: answered.filter((m) => m.activitesArretees).length, answered: answered.length } : null,
     chart,
+    chartNote,
     tableMonths,
     meds,
     otherMeds: used.length - kept.length,
@@ -311,6 +347,11 @@ export function treatmentText(t: TreatmentChange): { title: string; text: string
 
 export function countList(items: { nom: string; count: number }[], total: number): string {
   return items.map((s, i) => `${s.nom.toLowerCase()} ${s.count}${i === 0 ? ` crises sur ${total}` : ''}`).join(', ')
+}
+
+/** Nombre au-dessus d'une barre ; sans décimale quand les barres sont serrées. */
+export function barValue(b: ReportBar, chart: ReportBar[]): string {
+  return `${formatDecimal(chart.length > 8 ? Math.round(b.value) : b.value)}${b.partial ? '*' : ''}`
 }
 
 export const LIMIT_NOTE =

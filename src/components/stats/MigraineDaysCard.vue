@@ -18,7 +18,7 @@
 
     <div
       class="bars"
-      :class="`bars--${range}`"
+      :class="[`bars--${scale}`, { 'bars--dense': bars.length > 12 }]"
       role="group"
       tabindex="0"
       :aria-label="`${caption}. Flèches gauche et droite pour parcourir.`"
@@ -46,7 +46,7 @@
       </div>
     </div>
 
-    <ul v-if="range === '30j'" class="bars-legend" aria-label="Couleur selon l'intensité">
+    <ul v-if="scale === 'jour'" class="bars-legend" aria-label="Couleur selon l'intensité">
       <li v-for="l in [2, 5, 7, 9]" :key="l">
         <span class="legend-dot" :style="{ background: intensityColor(l) }" />{{ intensityLabel(l) }}
       </li>
@@ -66,7 +66,7 @@ import type { Migraine } from '../../types/migraine'
 import { formatDateWithYear } from '../../utils/date'
 import { intensityColor, intensityLabel } from '../../utils/intensity'
 import {
-  formatDecimal, migraineBars, migraineDaysSummary, rangeWindows,
+  barScale, formatDecimal, migraineBars, migraineDaysSummary, periodEvolution, rangeWindows, windowLength,
   type MigraineBar, type StatsRange,
 } from '../../utils/statsOverview'
 import { capitalizeFirstLetter, plural } from '../../utils/text'
@@ -78,7 +78,11 @@ const activeIndex = ref<number | null>(null)
 watch(() => props.range, () => { activeIndex.value = null })
 
 const summary = computed(() => migraineDaysSummary(props.migraines, props.range))
+const scale = computed(() => barScale(props.migraines, props.range))
 const bars = computed(() => migraineBars(props.migraines, props.range))
+const window = computed(() => rangeWindows(props.range).current)
+/** Jusqu'à 30 jours, on lit un nombre constaté, pas une moyenne par mois. */
+const shortLength = computed(() => (windowLength(window.value) <= 30 ? windowLength(window.value) : null))
 const active = computed(() => (activeIndex.value === null ? null : bars.value[activeIndex.value] ?? null))
 
 const headline = computed(() => {
@@ -86,24 +90,34 @@ const headline = computed(() => {
   const unit = `${n >= 2 ? 'jours' : 'jour'} de migraine`
   return {
     value: formatDecimal(n),
-    unit: props.range === '30j' ? `${unit} en 30 jours` : `${unit} par mois`,
+    unit: shortLength.value ? `${unit} en ${plural(shortLength.value, 'jour')}` : `${unit} par mois`,
   }
 })
 
-const previousLabel: Record<StatsRange, string> = {
+const previousLabel: Record<Extract<StatsRange, string>, string> = {
   '30j': 'les 30 jours précédents',
   '3m': 'les 3 mois précédents',
   '12m': "l'année précédente",
 }
 
 const comparison = computed(() => {
+  // Sur une longue période choisie, l'évolution se lit entre son début et sa fin.
+  const evolution = typeof props.range === 'object' ? periodEvolution(props.migraines, window.value) : null
+  if (evolution) {
+    const { first, last } = evolution
+    const text = `${formatDecimal(last)} par mois ces 3 derniers mois, contre ${formatDecimal(first)} les 3 premiers`
+    if (Math.abs(last - first) < 0.5) return { icon: Equal, tone: '', text }
+    return last < first ? { icon: TrendingDown, tone: 'better', text } : { icon: TrendingUp, tone: 'worse', text }
+  }
   const { change } = summary.value
   if (change === null) return null
-  const than = previousLabel[props.range]
+  const than = typeof props.range === 'string'
+    ? previousLabel[props.range]
+    : `les ${windowLength(window.value)} jours d'avant`
   if (Math.abs(change) < 0.5) return { icon: Equal, tone: '', text: `Stable par rapport à ${than}` }
   const n = Math.abs(change)
   const amount = `${formatDecimal(n)} ${n >= 2 ? 'jours' : 'jour'}`
-  const per = props.range === '30j' ? '' : ' par mois'
+  const per = shortLength.value ? '' : ' par mois'
   return change < 0
     ? { icon: TrendingDown, tone: 'better', text: `${amount} de moins${per} que ${than}` }
     : { icon: TrendingUp, tone: 'worse', text: `${amount} de plus${per} que ${than}` }
@@ -112,38 +126,42 @@ const comparison = computed(() => {
 const context = computed(() => {
   const { crises, days } = summary.value
   const first = props.migraines.reduce((min, m) => (m.date < min ? m.date : min), '9999')
-  const start = rangeWindows(props.range).current.start
+  const start = window.value.start
   const since = first > start && first !== '9999' ? `, depuis la première notée (${formatDateWithYear(first).toLowerCase()})` : ''
-  if (props.range === '30j') return `${plural(crises, 'crise')} au total${since}.`
+  if (shortLength.value) return `${plural(crises, 'crise')} au total${since}.`
   return `${plural(crises, 'crise')} sur ${plural(days, 'jour')} au total${since}.`
 })
 
 const caption = computed(
   () => ({
-    '30j': 'Intensité jour par jour',
-    '3m': 'Jours de migraine par semaine',
-    '12m': 'Jours de migraine par mois',
-  })[props.range],
+    jour: 'Intensité jour par jour',
+    semaine: 'Jours de migraine par semaine',
+    mois: 'Jours de migraine par mois',
+    trimestre: 'Jours de migraine par mois, en moyenne par trimestre',
+    annee: 'Jours de migraine par mois, en moyenne par an',
+  })[scale.value],
 )
 
 const scaleMax = computed(() => {
-  if (props.range === '30j') return 10
-  if (props.range === '3m') return 7
+  if (scale.value === 'jour') return 10
+  if (scale.value === 'semaine') return 7
   return Math.max(8, ...bars.value.map((b) => b.value))
 })
 
 function barColor(b: MigraineBar): string {
   if (b.unrated) return 'var(--color-muted)'
-  return props.range === '30j' ? intensityColor(b.value) : 'var(--color-accent)'
+  return scale.value === 'jour' ? intensityColor(b.value) : 'var(--color-accent)'
 }
 
 function readout(b: MigraineBar): string {
   if (!b.crises) return b.value ? `${plural(b.value, 'jour')} de migraine` : 'aucune crise'
-  if (props.range === '30j') {
+  if (scale.value === 'jour') {
     if (b.unrated) return 'intensité non notée'
     const level = `${b.value}/10, ${intensityLabel(b.value).toLowerCase()}`
     return b.crises > 1 ? `${b.crises} crises, jusqu'à ${level}` : level
   }
+  if (scale.value === 'trimestre' || scale.value === 'annee')
+    return `${formatDecimal(b.value)} ${b.value >= 2 ? 'jours' : 'jour'} de migraine par mois, ${plural(b.crises, 'crise')}`
   return `${plural(b.value, 'jour')} de migraine, ${plural(b.crises, 'crise')}`
 }
 
@@ -219,8 +237,7 @@ function move(step: number) {
   padding: 0 1px;
   border-bottom: 1px solid color-mix(in srgb, var(--color-muted) 45%, transparent);
 }
-.bars--3m .bar-track,
-.bars--12m .bar-track { padding: 0 12%; }
+.bars:not(.bars--jour) .bar-track { padding: 0 12%; }
 .bar-slot.active .bar-track { background: color-mix(in srgb, var(--color-muted) 16%, transparent); }
 .bar {
   display: block;
@@ -242,7 +259,8 @@ function move(step: number) {
   overflow: visible;
   text-indent: -1.1em;
 }
-.bars--12m .bar-tick { text-indent: -0.3em; }
+.bars--mois .bar-tick { text-indent: -0.3em; }
+.bars--mois.bars--dense .bar-tick { text-indent: -1.1em; }
 .bars-legend {
   display: flex;
   flex-wrap: wrap;

@@ -1,11 +1,13 @@
 import { getJSON, setJSON } from '../storage/storage'
-import type { ReportMonths } from './report'
+import { defaultFrom } from './statsOverview'
 
 export type ReportSection =
   | 'essentiel' | 'medicaments' | 'traitement' | 'calendrier' | 'symptomes' | 'declencheurs' | 'notes'
 
 export interface ReportOptions {
-  months: ReportMonths
+  /** Nombre de mois, depuis la première crise, ou depuis la date `from`. */
+  months: 3 | 6 | 12 | 'tout' | 'date'
+  from: string
   questions: string
   showName: boolean
   name: string
@@ -17,6 +19,7 @@ const KEY = 'bilan'
 /** Ce qui peut toucher à la vie privée est décoché : à ajouter volontairement. */
 const DEFAULTS: ReportOptions = {
   months: 3,
+  from: '',
   questions: '',
   showName: false,
   name: '',
@@ -29,7 +32,8 @@ const DEFAULTS: ReportOptions = {
 /** Réglages du bilan, gardés sur cet appareil seulement. */
 export function loadReportOptions(): ReportOptions {
   const saved = getJSON<Partial<ReportOptions>>(KEY, {})
-  return { ...DEFAULTS, ...saved, sections: { ...DEFAULTS.sections, ...saved.sections } }
+  const from = saved.from || defaultFrom(new Date())
+  return { ...DEFAULTS, ...saved, from, sections: { ...DEFAULTS.sections, ...saved.sections } }
 }
 
 export function saveReportOptions(o: ReportOptions): void {

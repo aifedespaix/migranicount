@@ -70,6 +70,29 @@ describe('buildReport', () => {
   })
 })
 
+describe('période à partir d’une date', () => {
+  it('ne compte rien avant la date, ni crise ni prise, et le dit', () => {
+    const list = ['2026-08-05', '2026-11-05', '2026-11-20', '2026-12-05'].map((d) => crise(d, { medocs: [prise('Sumatriptan')] }))
+    const r = buildReport(list, [], { from: '2026-11-10' }, today)!
+    expect(r).toMatchObject({ crises: 2, migraineDays: 2, window: { start: '2026-11-10' }, startsLate: false })
+    expect(r.tableMonths.map((m) => m.key)).toEqual(['2026-11', '2026-12'])
+    expect(r.tableMonths[0]).toMatchObject({ migraineDays: 1, partial: true })
+    expect(r.meds[0].days).toEqual([1, 1])
+    expect(r.calendar[0].days[4].outside).toBe(true)
+    expect(r.limits.join(' ')).toContain('à partir du 10 novembre 2026')
+    expect(r.chart.find((b) => b.key === '2026-08')).toMatchObject({ inPeriod: false, value: 1 })
+  })
+  it('passe à une barre par trimestre, puis par an, en gardant des jours par mois', () => {
+    const quarters = buildReport(spreadOver(['2025-01', '2025-02', '2025-03', '2026-12'], 6), [], { from: '2025-01-01' }, today)!
+    expect(quarters.chart).toHaveLength(8)
+    expect(quarters.chart[0]).toMatchObject({ short: '2025', long: 'janvier à mars 2025', value: 6 })
+    expect(quarters.chart[1].short).toBe('T2')
+    expect(quarters.tableMonths).toHaveLength(3)
+    const years = buildReport(spreadOver(['2021-05', '2026-12'], 6), [], { from: '2021-05-01' }, today)!
+    expect(years.chart.map((b) => b.short)).toEqual(['2021', '2022', '2023', '2024', '2025', '2026'])
+  })
+})
+
 describe('treatmentChanges', () => {
   it('compare les 3 mois avant et les 3 derniers mois, en jours de migraine', () => {
     const list = [...spreadOver(['2026-07', '2026-08', '2026-09'], 10), ...spreadOver(['2026-10', '2026-11', '2026-12'], 5)]

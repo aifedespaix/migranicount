@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import {
-  countList, countsText, figures, LIMIT_NOTE, periodText, reliefText, shortDate, treatmentText, type Report,
+  barValue, countList, countsText, figures, LIMIT_NOTE, periodText, reliefText, shortDate, treatmentText, type Report,
 } from '../utils/report'
 import type { ReportOptions } from '../utils/reportOptions'
 import { toISODate } from '../utils/date'
@@ -140,16 +140,16 @@ export async function buildReportPdf(r: Report, o: ReportOptions): Promise<Uint8
     if (showTreatment) heading('Traitement de fond', 0, tx, false)
     y -= 18
     if (showChart) {
-      const max = Math.max(1, ...r.chart.map((m) => m.migraineDays))
+      const max = Math.max(1, ...r.chart.map((m) => m.value))
       const slot = half / r.chart.length
       const bw = Math.min(20, slot * 0.6)
       const base = y - chartHeight + 14
       page.drawLine({ start: { x: MX, y: base }, end: { x: MX + half, y: base }, thickness: 0.6, color: LINE })
       r.chart.forEach((m, i) => {
         const cx = MX + slot * (i + 0.5)
-        const h = (m.migraineDays / max) * (chartHeight - 28)
+        const h = (m.value / max) * (chartHeight - 28)
         if (h) page.drawRectangle({ x: cx - bw / 2, y: base, width: bw, height: h, color: m.inPeriod ? ACCENT : LINE })
-        const value = `${m.migraineDays}${m.partial ? '*' : ''}`
+        const value = barValue(m, r.chart)
         text(value, cx - width(value, 8.5, bold) / 2, base + h + 3, 8.5, bold)
         text(m.short, cx - width(m.short, 7.5) / 2, base - 10, 7.5, regular, MUTED)
       })
@@ -163,9 +163,9 @@ export async function buildReportPdf(r: Report, o: ReportOptions): Promise<Uint8
       }
     }
     y -= height
-    if (showChart && r.chart.some((m) => m.partial)) {
+    if (showChart && r.chartNote) {
       y -= 2
-      text('* mois incomplet', MX, y - 7, 7, regular, MUTED)
+      text(r.chartNote, MX, y - 7, 7, regular, MUTED)
       y -= 8
     }
     gap()
