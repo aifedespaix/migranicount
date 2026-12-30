@@ -103,7 +103,7 @@ export const useMigrainesStore = defineStore('migraines', () => {
   }
 
   return {
-    migraines, duplicates, removedCopies, save, remove, restore, revertTo, mergeDuplicates, recoverCopies,
+    migraines, duplicates, distinctPairs, removedCopies, save, remove, restore, revertTo, mergeDuplicates, recoverCopies,
     keepAllDistinct, getById, refresh,
   }
 })

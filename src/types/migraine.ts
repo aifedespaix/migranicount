@@ -14,6 +14,8 @@ export interface MedocPris {
   posologieParJour?: number
   intervalleHeures?: number
   soulagement?: Soulagement
+  /** Nom noté au moment de la prise, si le médicament a depuis été fusionné avec un autre. */
+  nomOrigine?: string
 }
 
 export interface Migraine {

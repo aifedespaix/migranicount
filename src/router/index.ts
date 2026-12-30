@@ -7,6 +7,7 @@ import ProfileView from '../views/ProfileView.vue'
 import ConfidentialiteView from '../views/ConfidentialiteView.vue'
 import MentionsLegalesView from '../views/MentionsLegalesView.vue'
 import DuplicatesView from '../views/DuplicatesView.vue'
+import CatalogMergeView from '../views/CatalogMergeView.vue'
 import MigraineView from '../views/MigraineView.vue'
 import { applySeo } from '../composables/useHead'
 import type { SeoMeta } from '../composables/useHead'
@@ -124,6 +125,19 @@ export const router = createRouter({
         seo: {
           title: 'Crises en double',
           description: 'Comparez les copies d’une même crise et choisissez celle à garder.',
+          robots: 'noindex, nofollow',
+        },
+      },
+    },
+    {
+      path: '/fusion',
+      name: 'fusion',
+      component: CatalogMergeView,
+      meta: {
+        task: true,
+        seo: {
+          title: 'Fusionner des doublons',
+          description: 'Réunissez les médicaments, symptômes ou déclencheurs notés sous plusieurs noms.',
           robots: 'noindex, nofollow',
         },
       },
