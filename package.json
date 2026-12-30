@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc -b && vite build && node scripts/prerender.mjs",
+    "build": "vue-tsc -b && vite build && node scripts/prerender.mjs && node scripts/pb-init.mjs --deploy",
     "preview": "vite preview",
     "test": "vitest run",
     "icons": "node scripts/generate-icons.mjs",
