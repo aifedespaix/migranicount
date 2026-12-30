@@ -21,6 +21,8 @@ export default defineConfig({
     versionFile,
     VitePWA({
       registerType: 'autoUpdate',
+      // Enregistré par src/lib/appUpdate.ts, avec la version dans l'adresse.
+      injectRegister: false,
       manifest: {
         name: 'Migracount',
         short_name: 'Migracount',

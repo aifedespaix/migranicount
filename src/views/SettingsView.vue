@@ -118,9 +118,9 @@
           type="button"
           class="action-btn"
           :disabled="appUpdate.phase === 'checking' || appUpdate.phase === 'updating'"
-          @click="appUpdate.phase === 'available' ? installUpdate() : checkForUpdate()"
+          @click="updateReady ? installUpdate() : checkForUpdate()"
         >
-          {{ appUpdate.phase === 'available' ? 'Mettre à jour' : 'Vérifier la mise à jour' }}
+          {{ updateReady ? 'Mettre à jour' : 'Vérifier la mise à jour' }}
         </button>
       </div>
       <p class="version-line">La mise à jour ne touche pas à tes migraines. Ne vide pas les données du site : tu perdrais celles qui ne sont pas synchronisées.</p>
@@ -160,11 +160,13 @@ const pending = ref<{ json: string; count: number } | null>(null)
 const importError = ref('')
 
 const versionLabel = new Date(APP_VERSION).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
+const updateReady = computed(() => appUpdate.phase === 'available' || appUpdate.phase === 'failed')
 const updateLabel = computed(() => {
   switch (appUpdate.phase) {
     case 'current': return "✓ L'appli est à jour."
     case 'checking': return 'Vérification…'
     case 'available': return 'Une nouvelle version est disponible.'
+    case 'failed': return "La mise à jour n'a pas abouti. Vérifie ta connexion, puis réessaie."
     case 'updating': return "Mise à jour en cours, l'appli va se recharger…"
     case 'offline': return "Impossible de vérifier pour l'instant."
     default: return 'Mise à jour pas encore vérifiée.'
