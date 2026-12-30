@@ -43,7 +43,7 @@ Application PWA de suivi personnel des crises de migraine. Fonctionne entièreme
 
 - Installable sur mobile et desktop.
 - Fonctionne hors-ligne après le premier chargement.
-- Mise à jour vérifiée à l'ouverture, au retour dans l'appli et toutes les heures. Version visible dans Réglages.
+- Mise à jour vérifiée à l'ouverture, au retour dans l'appli et toutes les heures ; un bandeau propose alors de l'installer. Version visible dans Réglages.
 - Les données sont stockées localement dans `localStorage` (fonctionnement garanti sans connexion).
 - Si connecté, les données sont aussi synchronisées côté serveur.
 

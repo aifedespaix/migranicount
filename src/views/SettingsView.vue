@@ -117,10 +117,10 @@
         <button
           type="button"
           class="action-btn"
-          :disabled="appUpdate.phase === 'checking'"
-          @click="checkForUpdate"
+          :disabled="appUpdate.phase === 'checking' || appUpdate.phase === 'updating'"
+          @click="appUpdate.phase === 'available' ? installUpdate() : checkForUpdate()"
         >
-          Vérifier la mise à jour
+          {{ appUpdate.phase === 'available' ? 'Mettre à jour' : 'Vérifier la mise à jour' }}
         </button>
       </div>
       <p class="version-line">La mise à jour ne touche pas à tes migraines. Ne vide pas les données du site : tu perdrais celles qui ne sont pas synchronisées.</p>
@@ -149,7 +149,7 @@ import { exportAll, importAll, parseExport } from '../storage/migraineRepository
 import { useSettingsStore } from '../stores/settings'
 import { useMigrainesStore } from '../stores/migraines'
 import { useAuthStore } from '../stores/auth'
-import { APP_VERSION, appUpdate, checkForUpdate } from '../lib/appUpdate'
+import { APP_VERSION, appUpdate, checkForUpdate, installUpdate } from '../lib/appUpdate'
 import { plural } from '../utils/text'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 
@@ -164,7 +164,8 @@ const updateLabel = computed(() => {
   switch (appUpdate.phase) {
     case 'current': return "✓ L'appli est à jour."
     case 'checking': return 'Vérification…'
-    case 'updating': return "Nouvelle version trouvée. L'appli va se recharger toute seule. Sinon, ferme-la et rouvre-la."
+    case 'available': return 'Une nouvelle version est disponible.'
+    case 'updating': return "Mise à jour en cours, l'appli va se recharger…"
     case 'offline': return "Impossible de vérifier pour l'instant."
     default: return 'Mise à jour pas encore vérifiée.'
   }

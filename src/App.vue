@@ -1,6 +1,7 @@
 <template>
   <HeaderNav @add="openForm" :has-draft="hasDraft" :is-catalog-open="catalogOpen" @catalog="toggleCatalog" />
   <main class="app-main">
+    <UpdateBanner />
     <SyncBanner />
     <OngoingMigraineBanner @edit="editId = $event" />
     <div class="app-view" ref="mainRef">
@@ -37,6 +38,7 @@ import { useSwipe } from '@vueuse/core'
 import HeaderNav from './components/HeaderNav.vue'
 import BottomNav from './components/BottomNav.vue'
 import MigraineFormModal from './components/MigraineForm/MigraineFormModal.vue'
+import UpdateBanner from './components/UpdateBanner.vue'
 import SyncBanner from './components/SyncBanner.vue'
 import OngoingMigraineBanner from './components/OngoingMigraineBanner.vue'
 import CatalogModal from './components/CatalogModal.vue'
