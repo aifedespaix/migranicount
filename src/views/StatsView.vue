@@ -112,6 +112,15 @@
           </button>
         </section>
 
+        <RouterLink :to="{ name: 'bilan' }" class="card card--wide report-link">
+          <Stethoscope :size="22" aria-hidden="true" />
+          <span>
+            <strong>Bilan pour le médecin</strong>
+            <span class="hint">L'essentiel de tes migraines, à montrer ou à envoyer en PDF.</span>
+          </span>
+          <ChevronRight :size="18" aria-hidden="true" />
+        </RouterLink>
+
         <section v-if="shown.length" class="card card--wide">
           <h2>En savoir plus</h2>
           <ul class="more">
@@ -157,7 +166,7 @@
 
 <script setup lang="ts">
 import { useNow } from "@vueuse/core";
-import { ChevronRight } from "lucide-vue-next";
+import { ChevronRight, Stethoscope } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import CalendarHeatmap from "../components/charts/CalendarHeatmap.vue";
 import ChartDetailSheet from "../components/charts/ChartDetailSheet.vue";
@@ -552,6 +561,26 @@ watch(
 }
 .more button:hover .more-title {
   text-decoration: underline;
+}
+
+.report-link {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  color: var(--color-text);
+  text-decoration: none;
+}
+.report-link > span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.report-link svg {
+  flex-shrink: 0;
+  color: var(--color-accent);
+}
+.report-link:focus-visible {
+  outline: 2px solid var(--color-accent);
 }
 
 .copies {

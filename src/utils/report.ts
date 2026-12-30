@@ -14,7 +14,7 @@ export type ReportMonths = 3 | 6 | 12
 const MIDDLE_OF_MONTH = 15
 const TABLE_MONTHS = 3
 const CHART_MONTHS = 6
-const MAX_MEDS = 6
+const MAX_MEDS = 5
 
 export interface ReportMonth extends DateWindow {
   key: string
@@ -55,7 +55,8 @@ export interface Report {
   medicationPerMonth: number
   intensity: { median: number; min: number; max: number } | null
   duration: { median: number; min: number; max: number } | null
-  stopped: { perMonth: number; answered: number } | null
+  /** Crises qui ont arrêté les activités, parmi celles où la question a une réponse. */
+  stopped: { crises: number; answered: number } | null
   /** Mois du graphique, du plus ancien au plus récent. */
   chart: ReportMonth[]
   tableMonths: ReportMonth[]
@@ -207,15 +208,12 @@ export function buildReport(
     return end ? [(end.getTime() - new Date(`${m.date}T${m.heureDebut}:00`).getTime()) / 60_000] : []
   })
   const answered = shown.filter((m) => typeof m.activitesArretees === 'boolean')
-  const stoppedDays = new Set(shown.filter((m) => m.activitesArretees).map((m) => m.date)).size
 
   const limits: string[] = []
   const noEnd = shown.length - durations.length
   if (noEnd) limits.push(`${plural(noEnd, 'crise')} sans heure de fin, ${noEnd > 1 ? 'comptées' : 'comptée'} pour un seul jour.`)
   const unrated = shown.length - rated.length
   if (unrated) limits.push(`Intensité non notée pour ${plural(unrated, 'crise')}.`)
-  if (answered.length && answered.length < shown.length)
-    limits.push(`Arrêt des activités renseigné pour ${plural(answered.length, 'crise')} sur ${shown.length}.`)
   if (used.length) limits.push('Seuls les médicaments pris pendant une crise sont comptés.')
 
   return {
@@ -228,7 +226,7 @@ export function buildReport(
     medicationPerMonth: monthly(countMedicationDays(crises, window)),
     intensity: spread(rated.map((m) => m.intensite)),
     duration: spread(durations),
-    stopped: answered.length ? { perMonth: monthly(stoppedDays), answered: answered.length } : null,
+    stopped: answered.length ? { crises: answered.filter((m) => m.activitesArretees).length, answered: answered.length } : null,
     chart,
     tableMonths,
     meds,
@@ -288,9 +286,9 @@ export function figures(r: Report): Figure[] {
   }
   if (r.stopped)
     out.push({
-      value: formatDecimal(r.stopped.perMonth),
-      label: 'jours d’activités arrêtées par mois',
-      detail: r.stopped.answered < r.crises ? `noté pour ${plural(r.stopped.answered, 'crise')} sur ${r.crises}` : '',
+      value: `${r.stopped.crises} sur ${r.stopped.answered}`,
+      label: r.stopped.crises > 1 ? 'crises ont arrêté les activités' : 'crise a arrêté les activités',
+      detail: r.stopped.answered < r.crises ? `${r.crises - r.stopped.answered} sans réponse` : '',
     })
   return out
 }
@@ -305,10 +303,10 @@ export function treatmentText(t: TreatmentChange): { title: string; text: string
     ? `${t.nom}, du ${longDate(t.start)} au ${longDate(t.end)}`
     : `${t.nom}, depuis le ${longDate(t.start)}`
   if (t.since === null) return { title, text: 'Trop récent pour comparer avant et depuis.' }
-  const since = `${formatDecimal(t.since)} sur les ${t.end ? 'derniers mois du traitement' : 'derniers mois'} (3 au plus)`
-  if (t.before === null) return { title, text: `Jours de migraine par mois : ${since}. Pas de suivi suffisant avant le traitement.` }
+  const since = `${formatDecimal(t.since)} ${t.end ? 'à la fin du traitement' : 'ces derniers mois'}`
+  if (t.before === null) return { title, text: `Jours de migraine par mois : ${since}. Pas de suivi suffisant avant le traitement pour comparer.` }
   const pct = t.changePct === null ? '' : `, soit ${t.changePct > 0 ? '+' : t.changePct < 0 ? '-' : ''}${Math.abs(t.changePct)} %`
-  return { title, text: `Jours de migraine par mois : ${formatDecimal(t.before)} avant, ${since}${pct}.` }
+  return { title, text: `Jours de migraine par mois : ${formatDecimal(t.before)} avant, ${since}${pct}. Calculé sur 3 mois au plus de chaque côté.` }
 }
 
 export function countList(items: { nom: string; count: number }[], total: number): string {

@@ -9,6 +9,7 @@ import MentionsLegalesView from '../views/MentionsLegalesView.vue'
 import DuplicatesView from '../views/DuplicatesView.vue'
 import CatalogMergeView from '../views/CatalogMergeView.vue'
 import MigraineView from '../views/MigraineView.vue'
+import ReportView from '../views/ReportView.vue'
 import { applySeo } from '../composables/useHead'
 import type { SeoMeta } from '../composables/useHead'
 
@@ -112,6 +113,19 @@ export const router = createRouter({
         seo: {
           title: 'Saisie d’une crise',
           description: 'Notez une crise de migraine dans Migracount.',
+          robots: 'noindex, nofollow',
+        },
+      },
+    },
+    {
+      path: '/bilan',
+      name: 'bilan',
+      component: ReportView,
+      meta: {
+        task: true,
+        seo: {
+          title: 'Bilan pour le médecin',
+          description: 'Préparez un bilan de vos migraines à montrer ou à envoyer à votre médecin.',
           robots: 'noindex, nofollow',
         },
       },

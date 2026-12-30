@@ -51,7 +51,7 @@ describe('buildReport', () => {
   it('ne montre les activités arrêtées que si la question a une réponse', () => {
     expect(buildReport([crise('2026-10-01')], [], 3, today)!.stopped).toBeNull()
     const r = buildReport([crise('2026-10-01', { activitesArretees: true }), crise('2026-10-09')], [], 3, today)!
-    expect(figures(r).at(-1)!.detail).toBe('noté pour 1 crise sur 2')
+    expect(figures(r).at(-1)).toMatchObject({ value: '1 sur 1', detail: '1 sans réponse' })
   })
 
   it('commence au début du suivi quand il est plus récent que la période', () => {

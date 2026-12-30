@@ -3,7 +3,7 @@
 
 export const confidentialite = {
   title: 'Politique de confidentialité',
-  updated: 'Dernière mise à jour : juillet 2026',
+  updated: 'Dernière mise à jour : décembre 2026',
   sections: [
     {
       heading: '1. Qui gère cette application ?',
@@ -14,7 +14,7 @@ export const confidentialite = {
     {
       heading: '2. Quelles données sont concernées ?',
       paragraphs: [
-        "Migracount vous permet d'enregistrer des données relatives à vos crises de migraine : date et heure, intensité, durée, localisation, symptômes, déclencheurs et médicaments pris. Ces informations constituent des <strong>données de santé</strong>, une catégorie de données particulière au sens de l'article 9 du RGPD.",
+        "Migracount vous permet d'enregistrer des données relatives à vos crises de migraine : date et heure, intensité, durée, localisation, symptômes, déclencheurs, médicaments pris et arrêt éventuel de vos activités. Ces informations constituent des <strong>données de santé</strong>, une catégorie de données particulière au sens de l'article 9 du RGPD.",
         "Si vous choisissez de vous connecter, votre adresse e-mail et votre nom (fournis par Google lors de la connexion) sont également utilisés pour identifier votre compte.",
       ],
     },
@@ -22,6 +22,7 @@ export const confidentialite = {
       heading: '3. Fonctionnement par défaut : tout reste sur votre appareil',
       paragraphs: [
         "Par défaut, Migracount ne transmet <strong>aucune donnée</strong> à un serveur. Toutes vos crises sont enregistrées uniquement dans le stockage local de votre navigateur (<code>localStorage</code>), sur l'appareil que vous utilisez. Je n'y ai aucun accès.",
+        "Le bilan pour le médecin et son PDF sont créés sur votre appareil. Ils ne partent que si vous les envoyez vous-même, avec l'application de votre choix.",
       ],
     },
     {
