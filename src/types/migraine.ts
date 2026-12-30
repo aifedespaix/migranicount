@@ -25,8 +25,10 @@ export interface Migraine {
   heureFin: string | null
   medocs: MedocPris[]
   intensite: number
-  /** L'intensité n'a pas été choisie, c'est la valeur préremplie. Local à l'appareil, non synchronisé. */
+  /** L'intensité n'a pas été choisie, c'est la valeur préremplie : à écarter des moyennes. */
   intensiteParDefaut?: boolean
+  /** La crise a obligé à arrêter ses activités. Null ou absent : pas répondu. */
+  activitesArretees?: boolean | null
   avortee: boolean | 'probable'
   symptomes: CatalogTag[]
   /** @deprecated remplacé par symptomes */
@@ -38,6 +40,8 @@ export interface Migraine {
   zone: 'gauche' | 'droite' | 'bilaterale' | 'nuque' | null
   declencheurs: CatalogTag[]
   notes?: string
+  /** Clés de `details` venues du serveur que cette version ne connaît pas : renvoyées telles quelles. */
+  autresDetails?: Record<string, unknown>
   createdAt: string
   updatedAt: string
 }

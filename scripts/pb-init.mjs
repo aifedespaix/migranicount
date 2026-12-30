@@ -73,12 +73,25 @@ async function createMigrainesCollection() {
       { type: 'json', name: 'declencheurs' },
       { type: 'text', name: 'notes', max: 500 },
       { type: 'text', name: 'localUpdatedAt', required: true },
+      { type: 'json', name: 'details' },
     ],
     indexes: [
       'CREATE UNIQUE INDEX idx_migraines_user_local ON migraines (userId, localId)',
     ],
   })
   console.log(`✓ Collection "${name}" créée`)
+}
+
+/** `details` réunit les informations facultatives d'une crise. Sans cette colonne, PocketBase les
+ *  ignore en silence et elles restent sur l'appareil qui les a notées. */
+async function updateMigrainesCollection() {
+  const col = await pb.collections.getOne('migraines')
+  if (col.fields.some((f) => f.name === 'details')) {
+    console.log('· Collection "migraines" déjà à jour - skip')
+    return
+  }
+  await pb.collections.update(col.id, { fields: [...col.fields, { type: 'json', name: 'details' }] })
+  console.log('✓ Colonne "details" ajoutée à "migraines"')
 }
 
 async function createMedocsFavorisCollection() {
@@ -248,6 +261,7 @@ async function main() {
 
   console.log('\nCréation des collections...\n')
   await createMigrainesCollection()
+  await updateMigrainesCollection()
   await createMedocsFavorisCollection()
   await updateMedocsFavorisCollection()
   await createUserPreferencesCollection()

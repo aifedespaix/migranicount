@@ -14,7 +14,7 @@ vi.mock('./pocketbase', () => ({
   },
 }))
 
-import { pushMigraine, deleteMigraineAndTombstoneAtomic, pushTombstone } from './pbSync'
+import { pushMigraine, deleteMigraineAndTombstoneAtomic, pushTombstone, migraineToRemote, remoteToMigraine } from './pbSync'
 import type { Migraine } from '../types/migraine'
 
 const pbError = (status: number, code?: string) =>
@@ -68,5 +68,24 @@ describe('suppressions', () => {
     col.create.mockRejectedValue(pbError(400, 'validation_not_unique'))
     col.getFirstListItem.mockResolvedValue({ id: 't1', deletedAt: tombstone.deletedAt })
     await expect(pushTombstone(tombstone)).resolves.toBeUndefined()
+  })
+})
+
+describe('details', () => {
+  const remote = (over: Record<string, unknown>) => ({ ...migraineToRemote(migraine), ...over })
+
+  it('fait l’aller-retour, clés inconnues de cette version comprises', () => {
+    const m = { ...migraine, intensiteParDefaut: true, activitesArretees: false, autresDetails: { dateFin: '2026-10-03' } }
+    const back = remoteToMigraine(migraineToRemote(m))
+    expect(back).toMatchObject({ intensiteParDefaut: true, activitesArretees: false, autresDetails: { dateFin: '2026-10-03' } })
+  })
+  it('garde les détails de l’appareil quand le serveur n’en a pas', () => {
+    const local = { ...migraine, activitesArretees: true }
+    expect(remoteToMigraine(remote({ details: undefined }), local).activitesArretees).toBe(true)
+    expect(remoteToMigraine(remote({ details: null }), local).activitesArretees).toBe(true)
+  })
+  it('une réponse retirée ailleurs est retirée ici', () => {
+    const local = { ...migraine, activitesArretees: true }
+    expect(remoteToMigraine(remote({ details: {} }), local).activitesArretees).toBeUndefined()
   })
 })

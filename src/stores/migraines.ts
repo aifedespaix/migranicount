@@ -49,7 +49,7 @@ export const useMigrainesStore = defineStore('migraines', () => {
   /** Remet une crise existante dans un état antérieur. Passe par `save` pour dater la modification,
    *  sinon la synchronisation garderait la version annulée. */
   function revertTo(m: Migraine): void {
-    save({ ...m, notes: m.notes ?? '', intensiteParDefaut: m.intensiteParDefaut })
+    save({ ...m, notes: m.notes ?? '', intensiteParDefaut: m.intensiteParDefaut, activitesArretees: m.activitesArretees })
   }
 
   /** Remplace chaque groupe de copies par la crise retenue. Renvoie la fonction d'annulation. */

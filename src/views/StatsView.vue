@@ -32,7 +32,7 @@
           </div>
           <div>
             <dt>Intensité moyenne</dt>
-            <dd>{{ shown.length ? `${formatDecimal(averageIntensity(shown))}/10` : "–" }}</dd>
+            <dd>{{ averageIntensity(shown) ? `${formatDecimal(averageIntensity(shown))}/10` : "–" }}</dd>
           </div>
           <div>
             <dt>Durée moyenne</dt>
@@ -44,6 +44,7 @@
           v-if="usesMedication"
           class="card card--meter"
           :days="medicationDays"
+          :overuse="overuse"
           @detail="openDetail('medication')"
         />
 
@@ -78,22 +79,22 @@
 
         <section v-if="treatment" class="card">
           <h2>Traitement de fond</h2>
-          <p class="treatment-name">{{ treatment.medoc }}</p>
-          <dl v-if="treatment.reductionPct.freq !== null" class="treatment">
+          <p class="treatment-name">{{ treatment.nom }}</p>
+          <dl v-if="treatment.before !== null && treatment.since !== null" class="treatment">
             <div>
-              <dt>Avec</dt>
-              <dd>{{ formatDecimal(treatment.inPeriod.avgFreqPerMonth) }}</dd>
+              <dt>Avant</dt>
+              <dd>{{ formatDecimal(treatment.before) }}</dd>
             </div>
             <div>
-              <dt>Sans</dt>
-              <dd>{{ formatDecimal(treatment.outPeriod.avgFreqPerMonth) }}</dd>
+              <dt>{{ treatment.end ? "Pendant" : "Depuis" }}</dt>
+              <dd>{{ formatDecimal(treatment.since) }}</dd>
             </div>
           </dl>
           <p class="hint">
             {{
-              treatment.reductionPct.freq !== null
-                ? "Crises par mois, sur tout ton historique."
-                : "Pas encore assez de données pour comparer avec et sans."
+              treatment.before !== null && treatment.since !== null
+                ? "Jours de migraine par mois : 3 mois avant le début, puis 3 derniers mois de traitement."
+                : "Pas encore assez de suivi pour comparer avant et depuis."
             }}
           </p>
           <button type="button" class="link-btn" @click="traitementEfficaciteOpen = true">
@@ -179,20 +180,21 @@ import {
   efficacyRanking,
   intensityStats,
   symptomFrequency,
-  treatmentEfficacyAnalysis,
   triggerFrequency,
   zoneDistribution,
   type Zone,
 } from "../utils/stats";
 import {
-  countMedicationDays,
   formatDecimal,
   inWindow,
   rangeWindows,
   withoutCopies,
   type StatsRange,
 } from "../utils/statsOverview";
+import { overuseSummary } from "../utils/medicationOveruse";
+import { countMedicationDays } from "../utils/migraineDays";
 import { plural } from "../utils/text";
+import { treatmentChanges } from "../utils/treatmentChange";
 import { colorForIndex, type TreatmentEntry } from "../utils/treatmentColors";
 
 type ChartType = InstanceType<typeof ChartDetailSheet>["$props"]["chart"];
@@ -247,9 +249,8 @@ const avgDuration = computed(() => averageDurationMinutes(shown.value));
 
 const usesMedication = computed(() => crises.value.some((m) => m.medocs.length));
 // Toujours sur 30 jours : les repères de prises sont mensuels, quelle que soit la période affichée.
-const medicationDays = computed(() =>
-  countMedicationDays(inWindow(crises.value, windowFor("30j"))),
-);
+const medicationDays = computed(() => countMedicationDays(crises.value, windowFor("30j")));
+const overuse = computed(() => overuseSummary(crises.value, windowFor("30j")));
 
 const medocItems = computed(() =>
   efficacyRanking(shown.value)
@@ -282,13 +283,10 @@ const triggerItems = computed(() =>
     })),
 );
 
-const treatment = computed(() => {
-  const results = treatmentEfficacyAnalysis(crises.value, medocsFavoris.favoris);
-  // Le traitement suivi actuellement d'abord, sinon le plus récent.
-  const lastEnd = (r: (typeof results)[number]) =>
-    r.periods.reduce((max, p) => ((p.endDate ?? "9999") > max ? (p.endDate ?? "9999") : max), "");
-  return [...results].sort((a, b) => lastEnd(b).localeCompare(lastEnd(a)))[0] ?? null;
-});
+// Le traitement suivi actuellement d'abord, sinon le plus récent.
+const treatment = computed(
+  () => treatmentChanges(crises.value, medocsFavoris.favoris, new Date(today.value + "T00:00:00"))[0] ?? null,
+);
 
 const zoneLabels: Record<Zone, string> = {
   gauche: "Gauche",

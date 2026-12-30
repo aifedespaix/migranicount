@@ -119,6 +119,7 @@ import {
   type Period, type Zone,
 } from '../../utils/stats'
 import { formatDuration, formatMonth } from '../../utils/date'
+import { MEDICATION_WATCH_DAYS } from '../../utils/medicationOveruse'
 import { plural } from '../../utils/text'
 import type { Migraine } from '../../types/migraine'
 import type { TreatmentEntry } from '../../utils/treatmentColors'
@@ -198,7 +199,7 @@ const topWeekday = computed(() => {
   return best.count > 0 ? best : null
 })
 const overuseMonths = computed(
-  () => medicationDaysPerMonth(props.migraines).filter((m) => m.days >= 8).length
+  () => medicationDaysPerMonth(props.migraines).filter((m) => m.days >= MEDICATION_WATCH_DAYS).length
 )
 const bestDelay = computed(() => {
   const withData = abortionRateByDelay(props.migraines).filter((b) => b.pct !== null)

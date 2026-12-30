@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Migraine } from '../types/migraine'
 import {
-  countMedicationDays, migraineBars, migraineDaysSummary, momentGrid, momentInsight, rangeWindows, withoutCopies,
+  migraineBars, migraineDaysSummary, momentGrid, momentInsight, rangeWindows, withoutCopies,
 } from './statsOverview'
+import { countMedicationDays } from './migraineDays'
 
 const today = new Date(2026, 11, 30)
 let n = 0
@@ -32,7 +33,7 @@ describe('rangeWindows', () => {
 describe('migraineDaysSummary', () => {
   it('compte des jours, pas des crises, et compare à la période précédente', () => {
     const list = [
-      crise('2026-12-10'), crise('2026-12-10', { heureDebut: '20:00' }), crise('2026-12-12'),
+      crise('2026-12-10'), crise('2026-12-10', { heureDebut: '20:00', heureFin: '22:00' }), crise('2026-12-12'),
       crise('2026-11-01'), crise('2026-11-02'), crise('2026-11-03'),
     ]
     expect(migraineDaysSummary(list, '30j', today)).toEqual({ days: 2, crises: 3, perMonth: 2, change: -1 })
@@ -55,12 +56,12 @@ describe('migraineDaysSummary', () => {
 
 describe('migraineBars', () => {
   it('montre l’intensité maximale jour par jour sur 30 jours', () => {
-    const bars = migraineBars([crise('2026-12-30', { intensite: 4 }), crise('2026-12-30', { intensite: 8, heureDebut: '20:00' })], '30j', today)
+    const bars = migraineBars([crise('2026-12-30', { intensite: 4 }), crise('2026-12-30', { intensite: 8, heureDebut: '20:00', heureFin: '22:00' })], '30j', today)
     expect(bars).toHaveLength(30)
     expect(bars[29]).toMatchObject({ value: 8, crises: 2, tick: 'auj.' })
   })
   it('compte les jours par semaine et par mois, sur exactement la période', () => {
-    const list = [crise('2026-10-01'), crise('2026-12-24'), crise('2026-12-24', { heureDebut: '20:00' }), crise('2026-12-23')]
+    const list = [crise('2026-10-01'), crise('2026-12-24'), crise('2026-12-24', { heureDebut: '20:00', heureFin: '22:00' }), crise('2026-12-23')]
     const weeks = migraineBars(list, '3m', today)
     expect(weeks).toHaveLength(13)
     expect(weeks[0]).toMatchObject({ key: rangeWindows('3m', today).current.start, value: 1 })

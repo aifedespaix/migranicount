@@ -30,7 +30,6 @@ import { formatAxisDate } from '../../utils/date'
 import type { Migraine } from '../../types/migraine'
 
 const OVERUSE_WARNING = 8
-const OVERUSE_DANGER = 10
 const WARNING_COLOR = 'hsl(35, 85%, 50%)'
 const DANGER_COLOR = 'hsl(0, 75%, 50%)'
 
@@ -70,7 +69,7 @@ const daysData = computed(() => ({
     label: 'Jours avec médicament',
     data: daysItems.value.map((d) => d.days),
     backgroundColor: daysItems.value.map((d) =>
-      d.days >= OVERUSE_DANGER ? DANGER_COLOR : d.days >= OVERUSE_WARNING ? WARNING_COLOR : themeColors.accent.value
+      d.counted >= d.limit ? DANGER_COLOR : d.days >= OVERUSE_WARNING ? WARNING_COLOR : themeColors.accent.value
     ),
     borderRadius: 4,
   }],
@@ -87,7 +86,7 @@ const daysOptions = computed(() => ({
         label: (ctx: { dataIndex: number }) => {
           const d = daysItems.value[ctx.dataIndex]
           if (!d) return ''
-          const suffix = d.days >= OVERUSE_DANGER ? ' — seuil critique dépassé' : d.days >= OVERUSE_WARNING ? ' — seuil de vigilance atteint' : ''
+          const suffix = d.counted >= d.limit ? ` — repère de ${d.limit} jours atteint` : d.days >= OVERUSE_WARNING ? ` — repère de ${OVERUSE_WARNING} jours atteint` : ''
           return `${plural(d.days, 'jour')} avec prise${suffix}`
         },
       },

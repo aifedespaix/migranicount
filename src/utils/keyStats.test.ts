@@ -4,7 +4,7 @@ import { keyStats } from './keyStats'
 
 const now = new Date(2026, 11, 30, 14)
 function crisis(date: string, withMed = false): Migraine {
-  return { date, medocs: withMed ? [{ id: 'p', medocId: null, nom: 'A', heure: '10:00' }] : [] } as unknown as Migraine
+  return { date, heureDebut: '08:00', heureFin: null, medocs: withMed ? [{ id: 'p', medocId: null, nom: 'A', heure: '10:00' }] : [] } as unknown as Migraine
 }
 
 describe('keyStats', () => {

@@ -39,6 +39,12 @@
       </div>
     </div>
 
+    <ActivityQuestion
+      v-if="typeof migraine.activitesArretees !== 'boolean'"
+      v-model="activites"
+      class="end-relief"
+    />
+
     <div v-if="unrated.length" class="end-relief">
       <p class="end-relief-title">Le traitement t'a soulagé ?</p>
       <div v-for="p in unrated" :key="p.id" class="end-relief-row">
@@ -69,6 +75,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed } from 'vue'
 import { Check } from 'lucide-vue-next'
+import ActivityQuestion from './ActivityQuestion.vue'
 import AppButton from './AppButton.vue'
 import AppSheet from './AppSheet.vue'
 import TimeField from './TimeField.vue'
@@ -96,6 +103,7 @@ const ended = computed(() => ({ heureDebut: props.migraine.heureDebut, heureFin:
 const endUnknown = computed(() => isEndUnknown(ended.value))
 const durationText = computed(() => durationLabel(ended.value))
 const intensite = ref<number | null>(null)
+const activites = ref<boolean | null>(null)
 
 const soulagementOptions: { value: Soulagement; label: string }[] = [
   { value: 'oui', label: 'Oui' },
@@ -111,6 +119,7 @@ function confirm() {
     ...snapshot,
     heureFin: heure.value,
     ...(intensite.value ? { intensite: intensite.value, intensiteParDefaut: undefined } : {}),
+    ...(activites.value === null ? {} : { activitesArretees: activites.value }),
     medocs: snapshot.medocs.map((p) => (relief[p.id] ? { ...p, soulagement: relief[p.id] } : p)),
   })
   toastStore.add({

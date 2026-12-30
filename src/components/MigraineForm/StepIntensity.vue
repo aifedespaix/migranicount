@@ -25,12 +25,14 @@
       </template>
       <p v-else class="intensity-detail">Pas encore notée. Tu peux passer cette étape.</p>
     </div>
+    <ActivityQuestion v-model="model.activitesArretees" class="intensity-activity" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { intensityColor, intensityHint, intensityLabel } from '../../utils/intensity'
+import ActivityQuestion from '../ActivityQuestion.vue'
 import type { MigraineDraft } from './draft'
 
 const model = defineModel<MigraineDraft>({ required: true })
@@ -81,6 +83,11 @@ function onKeydown(e: KeyboardEvent, n: number) {
   border-color: var(--color-text);
   color: #1c1726;
   box-shadow: 0 0 0 2px var(--color-text);
+}
+.intensity-activity {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-muted) 25%, transparent);
 }
 .intensity-result {
   margin-top: 1.5rem;

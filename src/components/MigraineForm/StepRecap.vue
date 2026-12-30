@@ -40,6 +40,7 @@
         <span class="half-text">
           <span class="card-label">Intensité</span>
           <span :class="rated ? 'half-value' : 'half-add'">{{ rated ? intensityLabel(model.intensite) : 'Noter' }}</span>
+          <span v-if="model.activitesArretees" class="half-note">Activités arrêtées</span>
         </span>
       </span>
     </button>
@@ -299,6 +300,10 @@ const missing = computed(() => [
 }
 
 /* ─── Intensité et zone ─── */
+.half-note {
+  font-size: 0.78rem;
+  color: var(--color-muted);
+}
 .half-body {
   display: flex;
   align-items: center;

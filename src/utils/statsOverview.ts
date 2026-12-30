@@ -1,15 +1,13 @@
 import type { Migraine } from '../types/migraine'
 import { formatDateFr, toISODate } from './date'
 import { findDuplicates, mergeCopies } from './duplicates'
+import { countMigraineDays, migraineDates } from './migraineDays'
+import { isRated } from './stats'
 
 /** Période choisie en haut de la page de stats : elle s'applique à toute la page. */
 export type StatsRange = '30j' | '3m' | '12m'
 
-/** Repères de prises par mois : au-delà, le risque de céphalée par abus médicamenteux augmente. */
-export const MEDICATION_WATCH_DAYS = 8
-export const MEDICATION_HIGH_DAYS = 10
-
-const DAYS_PER_MONTH = 30
+export const DAYS_PER_MONTH = 30
 const DAYS_IN_3_MONTHS = 91
 
 export interface DateWindow {
@@ -22,7 +20,7 @@ function addDays(d: Date, days: number): Date {
 }
 
 /** Nombre de jours de la fenêtre, bornes comprises. */
-function windowLength({ start, end }: DateWindow): number {
+export function windowLength({ start, end }: DateWindow): number {
   const ms = new Date(end + 'T00:00:00').getTime() - new Date(start + 'T00:00:00').getTime()
   return Math.round(ms / 86400000) + 1
 }
@@ -67,16 +65,6 @@ export function withoutCopies(migraines: Migraine[], groups: Migraine[][] = find
   return [...migraines.filter((m) => !replaced.has(m)), ...kept]
 }
 
-/** Jours distincts avec au moins une crise. */
-export function countMigraineDays(migraines: Migraine[]): number {
-  return new Set(migraines.map((m) => m.date)).size
-}
-
-/** Jours distincts avec au moins une prise de médicament. */
-export function countMedicationDays(migraines: Migraine[]): number {
-  return countMigraineDays(migraines.filter((m) => m.medocs.length > 0))
-}
-
 export interface MigraineDaysSummary {
   days: number
   crises: number
@@ -96,14 +84,14 @@ export function migraineDaysSummary(
   const round = (n: number) => Math.round(n * 10) / 10
 
   const inCurrent = inWindow(migraines, current)
-  const days = countMigraineDays(inCurrent)
+  const days = countMigraineDays(migraines, current)
   const tracked = windowLength({ start: first > current.start ? first : current.start, end: current.end })
   // Moins d'un mois de suivi : on ne prolonge pas la tendance, on garde le nombre de jours constaté.
   const perMonth = (days * DAYS_PER_MONTH) / Math.max(tracked, DAYS_PER_MONTH)
 
   let change: number | null = null
   if (first <= previous.start) {
-    const before = countMigraineDays(inWindow(migraines, previous))
+    const before = countMigraineDays(migraines, previous)
     change = round(perMonth - (before * DAYS_PER_MONTH) / windowLength(previous))
   }
   return { days, crises: inCurrent.length, perMonth: round(perMonth), change }
@@ -118,7 +106,12 @@ export interface MigraineBar {
   /** Intensité maximale du jour (30 jours), ou nombre de jours de migraine (3 et 12 mois). */
   value: number
   crises: number
+  /** Jour avec crise dont l'intensité n'a pas été notée. */
+  unrated?: boolean
 }
+
+/** Hauteur d'une barre sans intensité notée : visible, sans passer pour une mesure. */
+const UNRATED_BAR = 1
 
 const longDay = (iso: string) =>
   new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -133,12 +126,13 @@ export function migraineBars(
   if (range === '30j') {
     for (let i = DAYS_PER_MONTH - 1; i >= 0; i--) {
       const iso = toISODate(addDays(today, -i))
-      const items = inWindow(migraines, { start: iso, end: iso })
+      const items = migraines.filter((m) => migraineDates(m).includes(iso))
       bars.push({
         key: iso,
         title: longDay(iso),
         tick: i === 0 ? "auj." : i % 7 === 0 ? shortDay(iso) : '',
-        value: Math.max(0, ...items.map((m) => m.intensite)),
+        value: Math.max(0, ...items.map((m) => (isRated(m) ? m.intensite : UNRATED_BAR))),
+        unrated: items.length > 0 && !items.some(isRated),
         crises: items.length,
       })
     }
@@ -152,7 +146,7 @@ export function migraineBars(
         key: start,
         title: `du ${shortDay(start)} au ${shortDay(end)}`,
         tick: w % 3 === 0 ? shortDay(start) : '',
-        value: countMigraineDays(items),
+        value: countMigraineDays(migraines, { start, end }),
         crises: items.length,
       })
     }
@@ -160,12 +154,13 @@ export function migraineBars(
     for (let i = 11; i >= 0; i--) {
       const first = new Date(today.getFullYear(), today.getMonth() - i, 1)
       const last = new Date(first.getFullYear(), first.getMonth() + 1, 0)
-      const items = inWindow(migraines, { start: toISODate(first), end: toISODate(last) })
+      const month = { start: toISODate(first), end: toISODate(last) }
+      const items = inWindow(migraines, month)
       bars.push({
         key: toISODate(first),
         title: first.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }),
         tick: first.toLocaleDateString('fr-FR', { month: 'narrow' }),
-        value: countMigraineDays(items),
+        value: countMigraineDays(migraines, month),
         crises: items.length,
       })
     }

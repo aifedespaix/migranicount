@@ -39,6 +39,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { intensityColor, intensityLabel } from '../../utils/intensity'
+import { migraineDates } from '../../utils/migraineDays'
+import { isRated } from '../../utils/stats'
 import type { Migraine } from '../../types/migraine'
 
 const props = defineProps<{
@@ -68,7 +70,9 @@ function toISO(d: Date): string {
 const intensityByDay = computed(() => {
   const map = new Map<string, number>()
   for (const m of props.migraines) {
-    map.set(m.date, Math.max(map.get(m.date) ?? 0, m.intensite))
+    // Sans intensité notée, le jour reste marqué, au niveau le plus bas.
+    const level = isRated(m) ? m.intensite : 1
+    for (const date of migraineDates(m)) map.set(date, Math.max(map.get(date) ?? 0, level))
   }
   return map
 })

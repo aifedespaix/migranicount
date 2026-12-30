@@ -1,6 +1,6 @@
 import { pb } from '../lib/pocketbase'
 import {
-  remoteToMigraine, pushMigraine, medocToRemote, patchPreferences, pushTombstone,
+  remoteToMigraine, remoteDetails, withDetails, detailsOf, pushMigraine, medocToRemote, patchPreferences, pushTombstone,
   deleteTombstoneRemote, findFirst,
 } from '../lib/pbSync'
 import { errorStatus } from '../lib/pbErrors'
@@ -373,7 +373,15 @@ export function useSync() {
       if (local && remote) {
         const localDate = new Date(local.updatedAt).getTime()
         const remoteDate = new Date((remote['localUpdatedAt'] as string) || 0).getTime()
-        const winner = localDate >= remoteDate ? local : withMergesApplied(remoteToMigraine(remote))
+        const details = remoteDetails(remote)
+        if (localDate === remoteDate) {
+          // Même version, mais reçue avant que l'appli ou le serveur connaisse `details` : compléter
+          // le côté à qui il manque.
+          mergedLocally.push(details ? withDetails(local, details) : local)
+          if (!details && 'details' in remote && Object.keys(detailsOf(local)).length) toUpload.push(local)
+          continue
+        }
+        const winner = localDate > remoteDate ? local : withMergesApplied(remoteToMigraine(remote, local))
         mergedLocally.push(winner)
         if (localDate > remoteDate) toUpload.push(winner)
       } else if (local && !remote) {
@@ -565,7 +573,10 @@ export function useSync() {
     realtimeUnsubscribers.push(await pb.collection('migraines').subscribe('*', (e) => {
       if ((e.record['userId'] as string) !== userId) return
       if (e.action === 'create' || e.action === 'update') {
-        const incoming = withMergesApplied(remoteToMigraine(e.record as unknown as Record<string, unknown>))
+        const record = e.record as unknown as Record<string, unknown>
+        const incoming = withMergesApplied(
+          remoteToMigraine(record, migrainesStore.getById(record['localId'] as string)),
+        )
         if (isDeleted(incoming.id, time(incoming.updatedAt))) return
         clearTombstone('migraine', incoming.id)
         const existing = migrainesStore.getById(incoming.id)

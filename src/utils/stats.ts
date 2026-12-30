@@ -1,5 +1,11 @@
 import type { Migraine, MedocFavori, TreatmentPeriod } from '../types/migraine'
+import type { DateWindow } from './statsOverview'
+import { overuseSummary } from './medicationOveruse'
+import { countMedicationDays } from './migraineDays'
 import { isEndUnknown } from './ongoing'
+
+/** L'intensité a été choisie. Une valeur préremplie n'est pas une mesure. */
+export const isRated = (m: Migraine): boolean => !m.intensiteParDefaut
 
 function monthKey(d: Date): string {
   return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}`
@@ -19,12 +25,15 @@ export function monthlyFrequency(
   from: Date = new Date()
 ): { month: string; count: number; avgIntensity: number }[] {
   const months = last12Months(from)
-  const buckets = new Map(months.map((m) => [m, { count: 0, totalIntensity: 0 }]))
+  const buckets = new Map(months.map((m) => [m, { count: 0, rated: 0, totalIntensity: 0 }]))
   for (const m of migraines) {
     const bucket = buckets.get(m.date.slice(0, 7))
     if (bucket) {
       bucket.count += 1
-      bucket.totalIntensity += m.intensite
+      if (isRated(m)) {
+        bucket.rated += 1
+        bucket.totalIntensity += m.intensite
+      }
     }
   }
   return months.map((month) => {
@@ -32,7 +41,7 @@ export function monthlyFrequency(
     return {
       month,
       count: b.count,
-      avgIntensity: b.count === 0 ? 0 : Math.round((b.totalIntensity / b.count) * 10) / 10,
+      avgIntensity: b.rated === 0 ? 0 : Math.round((b.totalIntensity / b.rated) * 10) / 10,
     }
   })
 }
@@ -46,7 +55,7 @@ export function averageIntensityByMonth(
   for (const m of migraines) {
     const key = m.date.slice(0, 7)
     const bucket = sums.get(key)
-    if (bucket) {
+    if (bucket && isRated(m)) {
       bucket.total += m.intensite
       bucket.count += 1
     }
@@ -125,7 +134,7 @@ export function frequencyTrendStats(
 
 export function intensityDistribution(migraines: Migraine[]): { level: number; count: number }[] {
   const counts = new Map<number, number>()
-  for (const m of migraines) {
+  for (const m of migraines.filter(isRated)) {
     counts.set(m.intensite, (counts.get(m.intensite) ?? 0) + 1)
   }
   return Array.from(counts.entries())
@@ -134,8 +143,9 @@ export function intensityDistribution(migraines: Migraine[]): { level: number; c
 }
 
 export function averageIntensity(migraines: Migraine[]): number {
-  if (migraines.length === 0) return 0
-  return Math.round((migraines.reduce((sum, m) => sum + m.intensite, 0) / migraines.length) * 10) / 10
+  const rated = migraines.filter(isRated)
+  if (rated.length === 0) return 0
+  return Math.round((rated.reduce((sum, m) => sum + m.intensite, 0) / rated.length) * 10) / 10
 }
 
 export function efficacyRanking(
@@ -175,7 +185,7 @@ export function dailyFrequency(
     const bucket = map.get(m.date)
     if (bucket) {
       bucket.count++
-      bucket.maxIntensity = Math.max(bucket.maxIntensity, m.intensite)
+      if (isRated(m)) bucket.maxIntensity = Math.max(bucket.maxIntensity, m.intensite)
     }
   }
   return result
@@ -187,10 +197,10 @@ export function weeklyFrequency(
   weeks: number = 12
 ): { week: string; count: number; avgIntensity: number }[] {
   const thisMonday = mondayOf(from)
-  const result: { week: string; count: number; totalIntensity: number }[] = []
+  const result: { week: string; count: number; rated: number; totalIntensity: number }[] = []
   for (let i = weeks - 1; i >= 0; i--) {
     const d = new Date(thisMonday.getFullYear(), thisMonday.getMonth(), thisMonday.getDate() - i * 7)
-    result.push({ week: dayToISO(d), count: 0, totalIntensity: 0 })
+    result.push({ week: dayToISO(d), count: 0, rated: 0, totalIntensity: 0 })
   }
   const map = new Map(result.map((r) => [r.week, r]))
   for (const m of migraines) {
@@ -199,13 +209,16 @@ export function weeklyFrequency(
     const bucket = map.get(key)
     if (bucket) {
       bucket.count++
-      bucket.totalIntensity += m.intensite
+      if (isRated(m)) {
+        bucket.rated++
+        bucket.totalIntensity += m.intensite
+      }
     }
   }
-  return result.map(({ week, count, totalIntensity }) => ({
+  return result.map(({ week, count, rated, totalIntensity }) => ({
     week,
     count,
-    avgIntensity: count === 0 ? 0 : Math.round((totalIntensity / count) * 10) / 10,
+    avgIntensity: rated === 0 ? 0 : Math.round((totalIntensity / rated) * 10) / 10,
   }))
 }
 
@@ -222,7 +235,7 @@ export function averageIntensityByDay(
   const map = new Map(result.map((r) => [r.day, r]))
   for (const m of migraines) {
     const bucket = map.get(m.date)
-    if (bucket) { bucket.total += m.intensite; bucket.count++ }
+    if (bucket && isRated(m)) { bucket.total += m.intensite; bucket.count++ }
   }
   return result.map(({ day, total, count }) => ({ day, avg: count === 0 ? null : Math.round((total / count) * 10) / 10 }))
 }
@@ -243,7 +256,7 @@ export function averageIntensityByWeek(
     const d = new Date(m.date + 'T00:00:00')
     const key = dayToISO(mondayOf(d))
     const bucket = map.get(key)
-    if (bucket) { bucket.total += m.intensite; bucket.count++ }
+    if (bucket && isRated(m)) { bucket.total += m.intensite; bucket.count++ }
   }
   return result.map(({ week, total, count }) => ({ week, avg: count === 0 ? null : Math.round((total / count) * 10) / 10 }))
 }
@@ -336,18 +349,21 @@ export function weekdayDistribution(migraines: Migraine[]): { label: string; cou
   return counts
 }
 
-/** Jours distincts avec au moins une prise de médicament, par mois sur les 12 derniers. */
+function monthMedication(migraines: Migraine[], window: DateWindow) {
+  const { days: counted, limit } = overuseSummary(migraines, window)
+  return { days: countMedicationDays(migraines, window), counted, limit }
+}
+
+/** Jours distincts avec au moins une prise de médicament, par mois sur les 12 derniers. `counted` et
+ *  `limit` : jours à comparer au repère de surconsommation, et ce repère. */
 export function medicationDaysPerMonth(
   migraines: Migraine[],
   from: Date = new Date()
-): { month: string; days: number }[] {
-  const months = last12Months(from)
-  const daysByMonth = new Map<string, Set<string>>(months.map((m) => [m, new Set()]))
-  for (const m of migraines) {
-    if (!m.medocs.length) continue
-    daysByMonth.get(m.date.slice(0, 7))?.add(m.date)
-  }
-  return months.map((month) => ({ month, days: daysByMonth.get(month)!.size }))
+): { month: string; days: number; counted: number; limit: number }[] {
+  return last12Months(from).map((month) => ({
+    month,
+    ...monthMedication(migraines, { start: `${month}-01`, end: `${month}-31` }),
+  }))
 }
 
 /** Taux d'avortement selon le délai entre le début de crise et la première prise. */
@@ -397,10 +413,11 @@ export function reliefStats(
 }
 
 export function intensityStats(migraines: Migraine[]): { avg: number; max: number; severeCount: number } {
-  if (!migraines.length) return { avg: 0, max: 0, severeCount: 0 }
-  const avg = averageIntensity(migraines)
-  const max = Math.max(...migraines.map((m) => m.intensite))
-  const severeCount = migraines.filter((m) => m.intensite >= 7).length
+  const rated = migraines.filter(isRated)
+  if (!rated.length) return { avg: 0, max: 0, severeCount: 0 }
+  const avg = averageIntensity(rated)
+  const max = Math.max(...rated.map((m) => m.intensite))
+  const severeCount = rated.filter((m) => m.intensite >= 7).length
   return { avg, max, severeCount }
 }
 

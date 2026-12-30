@@ -27,6 +27,36 @@ function strToAvortee(s: string): boolean | 'probable' {
   return s === 'true'
 }
 
+/** Champs facultatifs d'une crise, réunis dans la seule colonne JSON `details` : en ajouter un ne
+ *  demande pas de toucher au serveur. */
+export function detailsOf(m: Migraine): Record<string, unknown> {
+  return {
+    ...m.autresDetails,
+    ...(m.intensiteParDefaut ? { intensiteParDefaut: true } : {}),
+    ...(typeof m.activitesArretees === 'boolean' ? { activitesArretees: m.activitesArretees } : {}),
+  }
+}
+
+function detailsToFields(details: Record<string, unknown>): Partial<Migraine> {
+  const { intensiteParDefaut, activitesArretees, ...autres } = details
+  return {
+    ...(intensiteParDefaut === true ? { intensiteParDefaut: true } : {}),
+    ...(typeof activitesArretees === 'boolean' ? { activitesArretees } : {}),
+    ...(Object.keys(autres).length ? { autresDetails: autres } : {}),
+  }
+}
+
+/** `details` d'un enregistrement, ou null si le serveur ne l'a pas (colonne absente ou jamais remplie). */
+export function remoteDetails(r: Record<string, unknown>): Record<string, unknown> | null {
+  const d = r['details']
+  return d && typeof d === 'object' && !Array.isArray(d) ? (d as Record<string, unknown>) : null
+}
+
+export function withDetails(m: Migraine, details: Record<string, unknown>): Migraine {
+  const { intensiteParDefaut: _i, activitesArretees: _a, autresDetails: _x, ...rest } = m
+  return { ...rest, ...detailsToFields(details) }
+}
+
 export function migraineToRemote(m: Migraine) {
   return {
     localId: m.id,
@@ -41,12 +71,14 @@ export function migraineToRemote(m: Migraine) {
     zone: m.zone ?? null,
     declencheurs: m.declencheurs,
     notes: m.notes ?? null,
+    details: detailsOf(m),
     localUpdatedAt: m.updatedAt,
   }
 }
 
-export function remoteToMigraine(r: Record<string, unknown>): Migraine {
-  return {
+/** `local` : la même crise sur cet appareil. Ses détails sont gardés si le serveur n'en a pas. */
+export function remoteToMigraine(r: Record<string, unknown>, local?: Migraine): Migraine {
+  const m: Migraine = {
     id: r['localId'] as string,
     date: r['date'] as string,
     heureDebut: r['heureDebut'] as string,
@@ -61,6 +93,7 @@ export function remoteToMigraine(r: Record<string, unknown>): Migraine {
     createdAt: r['created'] as string,
     updatedAt: (r['localUpdatedAt'] as string) || (r['created'] as string),
   }
+  return withDetails(m, remoteDetails(r) ?? (local ? detailsOf(local) : {}))
 }
 
 export async function pushMigraine(m: Migraine): Promise<void> {

@@ -172,3 +172,30 @@ describe('useSync checkForChanges', () => {
     expect(migrainesCol.getFullList).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('détails d’une crise, à version égale', () => {
+  it('reprend ceux du serveur si l’appareil a reçu la crise avant de les connaître', async () => {
+    const sync = useSync()
+    await sync.mergeOnLogin()
+    expect(listMigraines()[0].activitesArretees).toBeUndefined()
+    migrainesCol.getFullList.mockResolvedValue([{ ...remoteMigraine('m1'), details: { activitesArretees: true, dateFin: 'x' } }])
+    await sync.mergeOnLogin()
+    expect(listMigraines()[0]).toMatchObject({ activitesArretees: true, autresDetails: { dateFin: 'x' } })
+  })
+
+  it('envoie ceux de l’appareil quand la colonne vient d’être ajoutée, et seulement là', async () => {
+    const sync = useSync()
+    localStorage.setItem('migracount:schemaVersion', '6')
+    localStorage.setItem('migracount:migraines', JSON.stringify([{
+      ...remoteMigraine('m1'), id: 'm1', avortee: false, activitesArretees: true, updatedAt: '2026-01-01T08:00:00.000Z',
+    }]))
+    const getFirst = vi.fn().mockResolvedValue({ id: 'remote-m1', localUpdatedAt: '2026-01-01T08:00:00.000Z' })
+    Object.assign(migrainesCol, { getFirstListItem: getFirst })
+    await sync.mergeOnLogin()
+    expect(migrainesCol.update).not.toHaveBeenCalled()
+    migrainesCol.getFullList.mockResolvedValue([{ ...remoteMigraine('m1'), details: null }])
+    await sync.mergeOnLogin()
+    expect(migrainesCol.update).toHaveBeenCalledWith('remote-m1', expect.objectContaining({ details: { activitesArretees: true } }))
+    expect(listMigraines()[0].activitesArretees).toBe(true)
+  })
+})

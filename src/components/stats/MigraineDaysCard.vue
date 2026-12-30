@@ -133,12 +133,14 @@ const scaleMax = computed(() => {
 })
 
 function barColor(b: MigraineBar): string {
+  if (b.unrated) return 'var(--color-muted)'
   return props.range === '30j' ? intensityColor(b.value) : 'var(--color-accent)'
 }
 
 function readout(b: MigraineBar): string {
-  if (!b.crises) return 'aucune crise'
+  if (!b.crises) return b.value ? `${plural(b.value, 'jour')} de migraine` : 'aucune crise'
   if (props.range === '30j') {
+    if (b.unrated) return 'intensité non notée'
     const level = `${b.value}/10, ${intensityLabel(b.value).toLowerCase()}`
     return b.crises > 1 ? `${b.crises} crises, jusqu'à ${level}` : level
   }
