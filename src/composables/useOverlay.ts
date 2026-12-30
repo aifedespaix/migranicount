@@ -79,10 +79,6 @@ function onKeydown(e: KeyboardEvent): void {
   }
 }
 
-export function hasOpenOverlay(): boolean {
-  return stack.length > 0
-}
-
 /** Ajoute une fenêtre à la pile ; renvoie la fonction qui l'en retire. */
 export function pushOverlay(close: () => void, root?: Ref<HTMLElement | null>): () => void {
   if (!listening) {
