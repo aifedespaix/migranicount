@@ -78,10 +78,10 @@ describe('MigraineForm', () => {
   it('une étape ouverte depuis le récapitulatif y ramène en un appui', async () => {
     const { id } = useMigrainesStore().save(emptyDraft())
     open(id)
-    await wrapper.findAll('.recap-btn')[4].trigger('click')
+    await wrapper.findAll('.recap-card')[2].trigger('click')
     expect(wrapper.find('.step-title').text()).toContain('Où')
     await button('Récap').trigger('click')
-    expect(wrapper.find('.recap-btn').exists()).toBe(true)
+    expect(wrapper.find('.recap-card').exists()).toBe(true)
   })
 
   it('une intensité choisie après un premier enregistrement n’est plus « non notée »', async () => {
@@ -93,6 +93,25 @@ describe('MigraineForm', () => {
     await button('Enregistrer').trigger('click')
     expect(store.migraines[0].intensite).toBe(5)
     expect(store.migraines[0].intensiteParDefaut).toBeUndefined()
+  })
+
+  it('chaque rubrique du récapitulatif, remplie ou vide, ouvre son étape', async () => {
+    const vide = useMigrainesStore().save(emptyDraft())
+    const tag = [{ id: 't', nom: 'Test' }]
+    const pleine = useMigrainesStore().save({
+      ...emptyDraft(), symptomes: tag, declencheurs: tag, notes: 'x', medocs: [{ id: 'p', medocId: null, nom: 'Test', heure: '10:00' }],
+    })
+    for (const [id, selector] of [[vide.id, '.recap-card, .missing-btn'], [pleine.id, '.recap-card']]) {
+      open(id)
+      const opened = new Set<string>()
+      for (let i = 0; i < 7; i++) {
+        await wrapper.findAll(selector)[i].trigger('click')
+        opened.add(wrapper.find('.step-title').text())
+        await button('Récap').trigger('click')
+      }
+      expect(opened.size).toBe(7)
+      wrapper.unmount()
+    }
   })
 
   it('retaper un symptôme existant le choisit sans créer de double', async () => {

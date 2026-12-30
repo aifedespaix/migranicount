@@ -23,7 +23,7 @@ Application PWA de suivi personnel des crises de migraine. Fonctionne entièreme
 - « Annuler » dès la première étape pour une crise lancée par erreur (« Rétablir » la remet).
 - Symptômes et déclencheurs triés par fréquence d'utilisation ; un élément absent s'ajoute au catalogue sans quitter la saisie.
 - « Enregistrer » à chaque étape : une crise se note en deux appuis. La saisie est aussi enregistrée au fil de l'eau.
-- Récapitulatif cliquable pour corriger une rubrique.
+- Récapitulatif illustré : frise de la crise avec les prises, intensité, zone, soulagement ; chaque bloc ouvre son étape.
 
 ### Réglages
 

@@ -38,7 +38,7 @@
       <Transition :name="transitionName" @after-enter="dragX = 0">
         <section :key="stepIndex" class="step-pane" :aria-labelledby="`step-title-${stepIndex}`">
           <header class="step-head">
-            <h2 :id="`step-title-${stepIndex}`" class="step-title">{{ stepQuestions[stepIndex].title }}</h2>
+            <h2 :id="`step-title-${stepIndex}`" class="step-title" :class="{ 'visually-hidden': props.editId && isLastStep }">{{ stepQuestions[stepIndex].title }}</h2>
             <p v-if="stepQuestions[stepIndex].hint" class="step-hint">{{ stepQuestions[stepIndex].hint }}</p>
           </header>
           <component
@@ -99,7 +99,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import AppButton from '../AppButton.vue'
 import TaskPage from '../TaskPage.vue'
 import { useSwipe } from '@vueuse/core'
@@ -137,7 +137,7 @@ const stepQuestions: { title: string; hint?: string }[] = [
   { title: 'Où as-tu mal ?', hint: 'Tête vue de dos : ta gauche est à gauche.' },
   { title: 'Qu’est-ce qui a pu la déclencher ?', hint: 'Choisis tout ce qui te semble possible.' },
   { title: 'Autre chose à noter ?', hint: 'Contexte, ressenti, sommeil, journée stressante…' },
-  { title: 'Tout est bon ?', hint: 'Appuie sur une ligne pour la compléter ou la corriger.' },
+  { title: props.editId ? 'En résumé' : 'Tout est bon ?', hint: 'Appuie sur un bloc pour le modifier.' },
 ]
 const stepIcons = [Clock, Gauge, Pill, Heart, Brain, Zap, FileText, CheckSquare]
 
@@ -302,10 +302,16 @@ const { lengthX, lengthY } = useSwipe(bodyRef, {
   },
 })
 
-watch(stepIndex, async (i) => {
+function revealStep(behavior: ScrollBehavior) {
+  const btn = stepperNavRef.value?.querySelectorAll('.stepper-btn')[stepIndex.value]
+  btn?.scrollIntoView({ behavior, block: 'nearest', inline: 'center' })
+}
+
+// Une crise s'ouvre sur le récapitulatif, dernière étape : sans ça, son onglet serait hors de l'écran.
+onMounted(() => revealStep('instant'))
+watch(stepIndex, async () => {
   await nextTick()
-  const btn = stepperNavRef.value?.querySelectorAll('.stepper-btn')[i] as HTMLElement | undefined
-  btn?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+  revealStep('smooth')
 })
 
 /** Abandonne une crise lancée par erreur : rien ne reste dans la liste, même si elle y était déjà enregistrée. */
@@ -444,6 +450,17 @@ function executeDelete() {
   font-size: 1.3rem;
   line-height: 1.3;
   text-wrap: balance;
+}
+/* Une crise ouverte depuis la liste a déjà son titre en haut de la page. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.step-title.visually-hidden + .step-hint {
+  margin: -0.5rem 0 -0.5rem;
 }
 .step-hint {
   margin: 0.25rem 0 0;
