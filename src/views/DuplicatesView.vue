@@ -1,12 +1,5 @@
 <template>
-  <AppSheet
-    ref="sheetRef"
-    full
-    :title="current ? 'Quelle version garder ?' : 'Crises en double'"
-    :back="!!current && !direct"
-    @back="currentKey = null"
-    @close="$emit('close')"
-  >
+  <TaskPage :title="current ? 'Quelle version garder ?' : 'Crises en double'" @back="leave">
     <!-- Comparaison d'un groupe -->
     <template v-if="current">
       <p class="lead">
@@ -103,14 +96,16 @@
         Garder la version {{ keptIndex + 1 }}
       </AppButton>
     </template>
-  </AppSheet>
+  </TaskPage>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ChevronRight } from 'lucide-vue-next'
-import AppSheet from './AppSheet.vue'
-import AppButton from './AppButton.vue'
+import AppButton from '../components/AppButton.vue'
+import TaskPage from '../components/TaskPage.vue'
+import { useLeavePage } from '../composables/useLeavePage'
 import { useMigrainesStore } from '../stores/migraines'
 import { useToastStore } from '../stores/toast'
 import { additions, completeFrom, copyVersions, describeCopy, mergeCopies, type DuplicateGroup } from '../utils/duplicates'
@@ -119,22 +114,16 @@ import { plural } from '../utils/text'
 import type { RemovedCopies } from '../storage/duplicatesRepository'
 import type { Migraine } from '../types/migraine'
 
-/** `focusId` : ouvre directement la comparaison du groupe qui contient cette crise. */
-const props = defineProps<{ focusId?: string }>()
-defineEmits<{ close: [] }>()
-
+// `/doublons` : vue d'ensemble. `/doublons?id=…` : comparaison du groupe qui contient cette crise.
+const route = useRoute()
+const router = useRouter()
+const leave = useLeavePage('liste')
 const store = useMigrainesStore()
 const toastStore = useToastStore()
-const sheetRef = ref<InstanceType<typeof AppSheet> | null>(null)
 
 const keyOf = (g: Migraine[]) => g.map((m) => m.id).sort().join('|')
 
-const focused = props.focusId ? store.duplicates.find((g) => g.some((m) => m.id === props.focusId)) : undefined
-/** Ouvert sur une crise précise : Retour ferme la fenêtre au lieu d'afficher la vue d'ensemble. */
-const direct = ref(!!focused)
-const currentKey = ref<string | null>(focused ? keyOf(focused) : null)
-
-const current = computed(() => store.duplicates.find((g) => keyOf(g) === currentKey.value) ?? null)
+const current = computed(() => store.duplicates.find((g) => g.some((m) => m.id === route.query.id)) ?? null)
 const versions = computed(() => (current.value ? copyVersions(current.value) : []))
 const details = computed(() => versions.value.map((v) => describeCopy(v.migraine)))
 const labels = computed(() => Object.keys(details.value[0] ?? {}))
@@ -150,17 +139,9 @@ const reason = computed(() => {
   return gap === 0 ? `${copies}, même heure de début` : `${copies}, débuts à ${formatDuration(gap)} d'écart`
 })
 
-const keptId = ref('')
+// La page est remontée à chaque groupe : la version la plus complète y est proposée d'abord.
+const keptId = ref(versions.value[0]?.migraine.id ?? '')
 const complete = ref(true)
-watch(
-  currentKey,
-  () => {
-    keptId.value = versions.value[0]?.migraine.id ?? ''
-    complete.value = true
-    sheetRef.value?.scrollToTop()
-  },
-  { immediate: true },
-)
 
 const keptIndex = computed(() => Math.max(0, versions.value.findIndex((v) => v.migraine.id === keptId.value)))
 const kept = computed(() => versions.value[keptIndex.value]?.migraine)
@@ -177,17 +158,15 @@ const mergeable = computed(() =>
 )
 
 function openGroup(g: Migraine[]) {
-  direct.value = false
-  currentKey.value = keyOf(g)
+  void router.push({ name: 'doublons', query: { id: g[0].id } })
 }
 
-/** Groupe suivant, ou vue d'ensemble s'il n'y en a pas d'autre. À calculer avant de modifier la liste. */
-function next(from: Migraine[]) {
+/** Groupe suivant, ou vue d'ensemble s'il n'y en a pas d'autre. À appeler avant de modifier la liste. */
+async function next(from: Migraine[]) {
   const all = store.duplicates
   const i = all.findIndex((g) => keyOf(g) === keyOf(from))
   const following = all[i + 1] ?? (i > 0 ? all[0] : undefined)
-  direct.value = false
-  currentKey.value = following ? keyOf(following) : null
+  await router.replace({ name: 'doublons', query: following ? { id: following[0].id } : {} })
 }
 
 function apply(groups: DuplicateGroup[], message: string) {
@@ -195,10 +174,10 @@ function apply(groups: DuplicateGroup[], message: string) {
   toastStore.add({ type: 'success', message, action: { label: 'Annuler', handler: undo } })
 }
 
-function keep() {
+async function keep() {
   const originals = current.value!
   const merged = complete.value ? completed.value : kept.value
-  next(originals)
+  await next(originals)
   apply([{ merged, originals }], `Une seule crise gardée, ${plural(originals.length - 1, 'copie retirée', 'copies retirées')}`)
 }
 
@@ -207,9 +186,9 @@ function mergeAll() {
   apply(groups, plural(groups.length, 'crise regroupée', 'crises regroupées'))
 }
 
-function markDifferent() {
+async function markDifferent() {
   const group = current.value!
-  next(group)
+  await next(group)
   const undo = store.keepAllDistinct(group.map((m) => m.id))
   toastStore.add({ type: 'success', message: 'Crises gardées séparément', action: { label: 'Annuler', handler: undo } })
 }
@@ -256,8 +235,10 @@ function formatDateTime(iso: string): string {
   color: var(--color-muted);
 }
 .versions {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  /* Côte à côte dès que la place le permet : la comparaison se fait d'un regard. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-items: start;
   gap: 0.75rem;
 }
 .version {

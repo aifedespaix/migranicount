@@ -5,9 +5,7 @@
     <div v-if="crises.length === 0" class="empty-state">
       <h2>{{ homeIntro.title }}</h2>
       <p>{{ homeIntro.paragraph }}</p>
-      <button type="button" class="cta-btn" @click="emptyStateFormOpen = true">
-        Noter une crise
-      </button>
+      <RouterLink :to="{ name: 'crise' }" class="cta-btn">Noter une crise</RouterLink>
     </div>
 
     <!-- La page reste montée d'un jour à l'autre : la clé la recalcule quand la date change. -->
@@ -130,13 +128,13 @@
       <p v-if="copies > 0" class="copies">
         {{ plural(copies, "crise") }} en double
         {{ copies > 1 ? "ne sont pas comptées" : "n'est pas comptée" }} ici.
-        <RouterLink :to="{ name: 'liste' }">Les gérer dans la liste</RouterLink>
+        <RouterLink :to="{ name: 'doublons' }">Choisir les versions à garder</RouterLink>
       </p>
     </template>
 
     <Footer />
 
-    <ChartDetailModal
+    <ChartDetailSheet
       v-if="activeDetail"
       :chart="activeDetail"
       :migraines="followsRange.has(activeDetail) ? shown : crises"
@@ -147,14 +145,12 @@
       @update:selected-treatments="selectedTreatments = $event"
     />
 
-    <TraitementEfficaciteModal
+    <TraitementEfficaciteSheet
       v-if="traitementEfficaciteOpen"
       :migraines="crises"
       :medocs="medocsFavoris.favoris"
       @close="traitementEfficaciteOpen = false"
     />
-
-    <MigraineFormModal v-if="emptyStateFormOpen" @close="emptyStateFormOpen = false" />
   </div>
 </template>
 
@@ -163,14 +159,13 @@ import { useNow } from "@vueuse/core";
 import { ChevronRight } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import CalendarHeatmap from "../components/charts/CalendarHeatmap.vue";
-import ChartDetailModal from "../components/charts/ChartDetailModal.vue";
+import ChartDetailSheet from "../components/charts/ChartDetailSheet.vue";
 import Footer from "../components/Footer.vue";
-import MigraineFormModal from "../components/MigraineForm/MigraineFormModal.vue";
 import MedicationMeter from "../components/stats/MedicationMeter.vue";
 import MigraineDaysCard from "../components/stats/MigraineDaysCard.vue";
 import MomentCard from "../components/stats/MomentCard.vue";
 import RankBars from "../components/stats/RankBars.vue";
-import TraitementEfficaciteModal from "../components/TraitementEfficaciteModal.vue";
+import TraitementEfficaciteSheet from "../components/TraitementEfficaciteSheet.vue";
 import { homeIntro } from "../content/home.mjs";
 import { useMedocsFavorisStore } from "../stores/medocsFavoris";
 import { useMigrainesStore } from "../stores/migraines";
@@ -200,7 +195,7 @@ import {
 import { plural } from "../utils/text";
 import { colorForIndex, type TreatmentEntry } from "../utils/treatmentColors";
 
-type ChartType = InstanceType<typeof ChartDetailModal>["$props"]["chart"];
+type ChartType = InstanceType<typeof ChartDetailSheet>["$props"]["chart"];
 
 const MIN_CRISES_FOR_DELAY = 5;
 
@@ -208,7 +203,6 @@ const migraines = useMigrainesStore();
 const medocsFavoris = useMedocsFavorisStore();
 const range = ref<StatsRange>("30j");
 const activeDetail = ref<ChartType | null>(null);
-const emptyStateFormOpen = ref(false);
 const traitementEfficaciteOpen = ref(false);
 
 const now = useNow({ interval: 60_000 });

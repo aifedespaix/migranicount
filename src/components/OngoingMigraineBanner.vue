@@ -1,7 +1,7 @@
 <template>
   <div v-if="ongoing.length" class="ongoing-banner" role="status">
     <div v-for="m in shown" :key="m.id" class="ongoing-row">
-      <button type="button" class="ongoing-info" @click="$emit('edit', m.id)" :aria-label="`Compléter la crise ${sinceLabel(m)}`">
+      <button type="button" class="ongoing-info" @click="router.push({ name: 'crise', query: { id: m.id } })" :aria-label="`Compléter la crise ${sinceLabel(m)}`">
         <span class="ongoing-dot" aria-hidden="true"></span>
         <span class="ongoing-text">
           <strong>Crise en cours</strong>
@@ -15,33 +15,28 @@
       </button>
     </div>
     <!-- La liste affiche déjà son propre avis, pour toutes les crises. -->
-    <DuplicatesNotice v-if="route.name !== 'liste'" :count="ongoingDuplicates" @open="comparing = true" />
+    <DuplicatesNotice v-if="route.name !== 'liste'" :count="ongoingDuplicates" @open="router.push({ name: 'doublons' })" />
     <EndMigraineSheet v-if="ending" :migraine="ending" @close="ending = null" />
   </div>
-  <!-- Hors du bandeau : garder une version terminée peut le faire disparaître pendant la comparaison. -->
-  <DuplicatesSheet v-if="comparing" @close="comparing = false" />
 </template>
 
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useNow } from '@vueuse/core'
 import { Check, ChevronRight } from 'lucide-vue-next'
 import DuplicatesNotice from './DuplicatesNotice.vue'
-import DuplicatesSheet from './DuplicatesSheet.vue'
 import EndMigraineSheet from './EndMigraineSheet.vue'
 import { useMigrainesStore } from '../stores/migraines'
 import { formatDuration, formatMigraineTitleDate } from '../utils/date'
 import { elapsedMinutes, ongoingMigraines, startedOverADayAgo } from '../utils/ongoing'
 import type { Migraine } from '../types/migraine'
 
-defineEmits<{ edit: [id: string] }>()
-
 const route = useRoute()
+const router = useRouter()
 const migraines = useMigrainesStore()
 const now = useNow({ interval: 60_000 })
 const ending = ref<Migraine | null>(null)
-const comparing = ref(false)
 
 const ongoing = computed(() => ongoingMigraines(migraines.migraines))
 const ongoingDuplicates = computed(

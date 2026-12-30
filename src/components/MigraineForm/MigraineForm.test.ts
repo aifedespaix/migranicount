@@ -1,15 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import MigraineFormModal from './MigraineFormModal.vue'
+import MigraineForm from './MigraineForm.vue'
 import { useMigrainesStore } from '../../stores/migraines'
 import { useToastStore } from '../../stores/toast'
 import { emptyDraft } from './draft'
 
 let wrapper: VueWrapper
-const button = (label: string) => wrapper.findAll('.modal-actions button').find((b) => b.text().includes(label))!
+const button = (label: string) => wrapper.findAll('.task-footer button').find((b) => b.text().includes(label))!
 const open = (editId?: string) => {
-  wrapper = mount(MigraineFormModal, { props: { editId }, attachTo: document.body })
+  wrapper = mount(MigraineForm, { props: { editId }, attachTo: document.body })
 }
 
 beforeEach(() => {
@@ -20,7 +20,7 @@ beforeEach(() => {
 })
 afterEach(() => wrapper.unmount())
 
-describe('MigraineFormModal', () => {
+describe('MigraineForm', () => {
   it('un parcours complet, même rapide, ne crée qu’une crise', async () => {
     open()
     for (let i = 0; i < 7; i++) await button('Suiv').trigger('click')
@@ -39,7 +39,7 @@ describe('MigraineFormModal', () => {
 
   it('fermer sans rien toucher ne crée rien', async () => {
     open()
-    await wrapper.find('.close-btn').trigger('click')
+    await wrapper.find('.task-back').trigger('click')
     expect(useMigrainesStore().migraines).toHaveLength(0)
     expect(useToastStore().toasts).toHaveLength(0)
   })
@@ -107,14 +107,13 @@ describe('MigraineFormModal', () => {
     expect(useMigrainesStore().getById(id)!.symptomes.map((s) => s.nom)).toEqual(['Nausée'])
   })
 
-  it.each(['croix', 'Échap', 'démontage'])('une correction immédiatement suivie de la fermeture (%s) est gardée', async (how) => {
+  it.each(['retour', 'démontage'])('une correction immédiatement suivie de la fermeture (%s) est gardée', async (how) => {
     const store = useMigrainesStore()
     const { id } = store.save({ ...emptyDraft(), zone: 'gauche' })
     open(id)
     await wrapper.findAll('[role=tab]')[4].trigger('click')
     await wrapper.findAll('.zone-btn').find((b) => b.text() === 'Droite')!.trigger('click')
-    if (how === 'croix') await wrapper.find('.close-btn').trigger('click')
-    else if (how === 'Échap') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    if (how === 'retour') await wrapper.find('.task-back').trigger('click')
     else wrapper.unmount()
     expect(store.getById(id)!.zone).toBe('droite')
 

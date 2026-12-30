@@ -3,5 +3,7 @@ Allow: /
 Disallow: /catalogue
 Disallow: /settings
 Disallow: /profil
+Disallow: /crise
+Disallow: /doublons
 
 Sitemap: https://migracount.aifedespaix.com/sitemap.xml

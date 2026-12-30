@@ -7,7 +7,7 @@
       <button type="button" class="pill-btn heure-now" @click="heureInput = nowHHmm()">Maintenant</button>
     </div>
 
-    <!-- Ajout en un geste depuis le répertoire -->
+    <!-- Ajout en un geste depuis le catalogue -->
     <div v-if="quickPicks.length" class="quick-section">
       <span class="section-label">Mes médicaments · appuie pour ajouter</span>
       <div class="quick-grid">
@@ -77,10 +77,10 @@
           </button>
         </li>
         <li v-if="results.canCreate">
-          <button type="button" class="result-row result-row--create" @click="createAndAdd">
+          <button type="button" class="result-row result-row--create" @click="creating = createLabel">
             <span class="result-text">
               <span class="result-nom">Ajouter « {{ createLabel }} »</span>
-              <span class="result-desc">Nouveau médicament, ajouté à ton catalogue</span>
+              <span class="result-desc">Nouveau médicament à créer dans ton catalogue</span>
             </span>
             <span class="result-add"><Plus :size="15" /></span>
           </button>
@@ -151,7 +151,8 @@
       </div>
     </div>
 
-    <MedocInfoDialog v-if="infoMedoc" :medoc="infoMedoc" @close="infoMedoc = null" />
+    <MedocInfoSheet v-if="infoMedoc" :medoc="infoMedoc" @close="infoMedoc = null" />
+    <MedocSheet v-if="creating" :nom="creating" @added="onCreated" @close="creating = null" />
   </div>
 </template>
 
@@ -166,7 +167,8 @@ import { useToastStore } from '../../stores/toast'
 import { defaultMedications, type DefaultMedication } from '../../data/defaultMedications'
 import { quickPickMedocs, searchMedocs } from './medocSearch'
 import TimeField from '../TimeField.vue'
-import MedocInfoDialog from '../MedocInfoDialog.vue'
+import MedocInfoSheet from '../MedocInfoSheet.vue'
+import MedocSheet from '../MedocSheet.vue'
 import type { MigraineDraft } from './draft'
 import type { MedocFavori, MedocPris, Soulagement } from '../../types/migraine'
 
@@ -190,6 +192,8 @@ const searchFocused = ref(false)
 const showAllQuick = ref(false)
 const lastAddedId = ref<string | null>(null)
 const infoMedoc = ref<MedocPris | null>(null)
+/** Nom du médicament en cours de création. */
+const creating = ref<string | null>(null)
 
 const quickPicks = computed(() => quickPickMedocs(favoris.favoris))
 const visibleQuickPicks = computed(() =>
@@ -227,19 +231,19 @@ function addFromCatalogue(med: DefaultMedication) {
   pushPrise(favoris.registerUsage(med.nom))
 }
 
-function createAndAdd() {
-  if (!createLabel.value) return
-  pushPrise(favoris.registerUsage(createLabel.value))
+/** Le médicament vient d'être créé dans la fenêtre : il est pris pour cette crise. */
+function onCreated(nom: string) {
+  pushPrise(favoris.registerUsage(nom))
 }
 
-/** Entrée au clavier : ajoute le seul résultat s'il est sans ambiguïté, sinon crée le médicament saisi. */
+/** Entrée au clavier : ajoute le seul résultat s'il est sans ambiguïté, sinon propose de créer le médicament saisi. */
 function onSearchEnter() {
   const { favoris: favs, catalogue, canCreate } = results.value
   if (favs.length + catalogue.length === 1) {
     if (favs.length) addFavori(favs[0])
     else addFromCatalogue(catalogue[0])
   } else if (canCreate && favs.length + catalogue.length === 0) {
-    createAndAdd()
+    creating.value = createLabel.value
   }
 }
 

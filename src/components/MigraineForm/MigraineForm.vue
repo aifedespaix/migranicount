@@ -1,115 +1,107 @@
 <template>
-  <div class="modal-backdrop" @pointerdown.stop @touchstart.stop>
-    <div ref="sheetRef" class="modal-sheet" role="dialog" aria-modal="true" :aria-label="modalTitle">
-      <header class="modal-header">
-        <div class="modal-title-row">
-          <span class="modal-form-title">{{ modalTitle }}</span>
-        </div>
-        <div class="stepper-nav" ref="stepperNavRef" role="tablist">
-          <button
-            v-for="(icon, i) in stepIcons"
-            :key="i"
-            type="button"
-            class="stepper-btn"
-            :class="{ active: i === stepIndex, past: props.editId ? i !== stepIndex : i < stepIndex }"
-            role="tab"
-            :aria-selected="i === stepIndex"
-            :aria-label="stepTitles[i]"
-            @click="goToStep(i)"
-          >
-            <component :is="icon" :size="18" />
-            <span class="stepper-label">{{ stepShortTitles[i] }}</span>
-            <span
-              v-if="(props.editId || i < stepIndex) && stepMissingCount(i, draft) > 0"
-              class="step-todo-dot"
-              title="À compléter"
-            ></span>
-          </button>
-        </div>
-        <div class="modal-header-actions">
-          <SoftModeButton />
-          <AppModalCloseBtn title="Fermer (ta saisie est conservée)" @click="finish(false)" />
-        </div>
-      </header>
-      <div class="progress-bar">
+  <TaskPage :title="title" back-label="Retour (ta saisie est conservée)" fill @back="finish(false)">
+    <template #header><SoftModeButton /></template>
+    <template #nav>
+      <div ref="stepperNavRef" class="stepper-nav" role="tablist" aria-label="Étapes">
+        <button
+          v-for="(icon, i) in stepIcons"
+          :key="i"
+          type="button"
+          class="stepper-btn"
+          :class="{ active: i === stepIndex, past: props.editId ? i !== stepIndex : i < stepIndex }"
+          role="tab"
+          :aria-selected="i === stepIndex"
+          :aria-label="stepTitles[i]"
+          @click="goToStep(i)"
+        >
+          <component :is="icon" :size="18" />
+          <span class="stepper-label">{{ stepShortTitles[i] }}</span>
+          <span
+            v-if="(props.editId || i < stepIndex) && stepMissingCount(i, draft) > 0"
+            class="step-todo-dot"
+            title="À compléter"
+          ></span>
+        </button>
+      </div>
+      <div class="progress-bar" aria-hidden="true">
         <div class="progress-bar-fill" :style="{ width: progressPercent + '%' }"></div>
       </div>
+    </template>
 
-      <div
-        ref="modalBodyRef"
-        class="modal-body"
-        :class="{ dragging: isDragging }"
-        :style="{ '--drag': dragX + 'px' }"
-      >
-        <!-- Chaque étape défile pour elle-même : elle s'ouvre toujours en haut, sans dépendre de la hauteur des autres. -->
-        <Transition :name="transitionName" @after-enter="dragX = 0">
-          <section :key="stepIndex" class="step-pane" :aria-labelledby="`step-title-${stepIndex}`">
-            <header class="step-head">
-              <h2 :id="`step-title-${stepIndex}`" class="step-title">{{ stepQuestions[stepIndex].title }}</h2>
-              <p v-if="stepQuestions[stepIndex].hint" class="step-hint">{{ stepQuestions[stepIndex].hint }}</p>
-            </header>
-            <component
-              :is="steps[stepIndex]"
-              v-model="draft"
-              :edit-id="props.editId"
-              @go="goFromRecap"
-              @delete="executeDelete"
-              @cancel="cancelCreation"
-            />
-          </section>
-        </Transition>
-      </div>
-
-      <div class="modal-actions">
-        <AppButton
-          v-if="stepIndex > 0"
-          variant="muted"
-          ghost
-          size="lg"
-          class="action-nav"
-          @click="goPrev"
-        >
-          <ArrowLeft :size="16" />
-          Préc.
-        </AppButton>
-        <AppButton
-          v-else-if="!props.editId"
-          variant="muted"
-          ghost
-          size="lg"
-          class="action-nav"
-          aria-label="Annuler cette crise"
-          @click="cancelCreation"
-        >
-          Annuler
-        </AppButton>
-        <AppButton
-          variant="primary"
-          :ghost="!isLastStep"
-          size="lg"
-          class="action-save"
-          :class="{ 'action-save--last': isLastStep }"
-          @click="finish(true)"
-        >
-          Enregistrer
-        </AppButton>
-        <AppButton v-if="fromRecap" variant="primary" size="lg" class="action-nav" @click="goToStep(lastStep)">
-          <CheckSquare :size="16" />
-          Récap
-        </AppButton>
-        <AppButton v-else-if="!isLastStep" variant="primary" size="lg" class="action-nav" @click="goNext">
-          Suiv.
-          <ArrowRight :size="16" />
-        </AppButton>
-      </div>
+    <div
+      ref="bodyRef"
+      class="steps"
+      :class="{ dragging: isDragging }"
+      :style="{ '--drag': dragX + 'px' }"
+    >
+      <!-- Chaque étape défile pour elle-même : elle s'ouvre toujours en haut, sans dépendre de la hauteur des autres. -->
+      <Transition :name="transitionName" @after-enter="dragX = 0">
+        <section :key="stepIndex" class="step-pane" :aria-labelledby="`step-title-${stepIndex}`">
+          <header class="step-head">
+            <h2 :id="`step-title-${stepIndex}`" class="step-title">{{ stepQuestions[stepIndex].title }}</h2>
+            <p v-if="stepQuestions[stepIndex].hint" class="step-hint">{{ stepQuestions[stepIndex].hint }}</p>
+          </header>
+          <component
+            :is="steps[stepIndex]"
+            v-model="draft"
+            :edit-id="props.editId"
+            @go="goFromRecap"
+            @delete="executeDelete"
+            @cancel="cancelCreation"
+          />
+        </section>
+      </Transition>
     </div>
-  </div>
+
+    <template #footer>
+      <AppButton
+        v-if="stepIndex > 0"
+        variant="muted"
+        ghost
+        size="lg"
+        class="action-nav"
+        @click="goPrev"
+      >
+        <ArrowLeft :size="16" />
+        Préc.
+      </AppButton>
+      <AppButton
+        v-else-if="!props.editId"
+        variant="muted"
+        ghost
+        size="lg"
+        class="action-nav"
+        aria-label="Annuler cette crise"
+        @click="cancelCreation"
+      >
+        Annuler
+      </AppButton>
+      <AppButton
+        variant="primary"
+        :ghost="!isLastStep"
+        size="lg"
+        class="action-save"
+        :class="{ 'action-save--last': isLastStep }"
+        @click="finish(true)"
+      >
+        Enregistrer
+      </AppButton>
+      <AppButton v-if="fromRecap" variant="primary" size="lg" class="action-nav" @click="goToStep(lastStep)">
+        <CheckSquare :size="16" />
+        Récap
+      </AppButton>
+      <AppButton v-else-if="!isLastStep" variant="primary" size="lg" class="action-nav" @click="goNext">
+        Suiv.
+        <ArrowRight :size="16" />
+      </AppButton>
+    </template>
+  </TaskPage>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
-import AppModalCloseBtn from '../AppModalCloseBtn.vue'
 import AppButton from '../AppButton.vue'
+import TaskPage from '../TaskPage.vue'
 import { useSwipe } from '@vueuse/core'
 import { ArrowRight, ArrowLeft, Clock, Gauge, Pill, Heart, Brain, Zap, FileText, CheckSquare } from 'lucide-vue-next'
 import { nextStepIndex, prevStepIndex } from './stepNav'
@@ -128,7 +120,6 @@ import { useToastStore } from '../../stores/toast'
 import { formatDateWithYear, formatMigraineTitleDate } from '../../utils/date'
 import { stepMissingCount } from '../../utils/stepValidation'
 import SoftModeButton from '../SoftModeButton.vue'
-import { useOverlay } from '../../composables/useOverlay'
 
 const props = defineProps<{ editId?: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -152,16 +143,15 @@ const stepIcons = [Clock, Gauge, Pill, Heart, Brain, Zap, FileText, CheckSquare]
 
 const stepIndex = ref(props.editId ? steps.length - 1 : loadDraftStep())
 const draft = ref<MigraineDraft>(props.editId ? migraines.getById(props.editId)! : loadDraft())
-const sheetRef = ref<HTMLElement | null>(null)
 
 const progressPercent = computed(() => ((stepIndex.value + 1) / steps.length) * 100)
 const canSave = computed(() => canSaveDraft(draft.value))
-const modalTitle = computed(() => {
+const title = computed(() => {
   const label = props.editId ? 'Modifier la crise' : 'Nouvelle crise'
   return draft.value.date ? `${label} · ${formatDateWithYear(draft.value.date)}` : label
 })
 
-const modalBodyRef = ref<HTMLElement | null>(null)
+const bodyRef = ref<HTMLElement | null>(null)
 const stepperNavRef = ref<HTMLElement | null>(null)
 const transitionName = ref<'step-next' | 'step-prev'>('step-next')
 const lastStep = steps.length - 1
@@ -246,12 +236,10 @@ watch(
   { deep: true },
 )
 
-// Fermeture par un autre chemin (navigation) : rien de ce qui a été saisi ne se perd.
+// Départ par un autre chemin (Retour du téléphone, menu) : rien de ce qui a été saisi ne se perd.
 onUnmounted(() => {
   if (!finished) finish(false)
 })
-
-useOverlay(() => finish(false), sheetRef)
 
 /** Avancer dans les étapes vaut intention d'enregistrer : on peut poser le téléphone à tout moment. */
 function saveProgress() {
@@ -289,7 +277,7 @@ const dragX = ref(0)
 const isDragging = ref(false)
 let dragAxis: 'x' | 'y' | null = null
 
-const { lengthX, lengthY } = useSwipe(modalBodyRef, {
+const { lengthX, lengthY } = useSwipe(bodyRef, {
   threshold: 12,
   onSwipeStart() {
     dragAxis = null
@@ -367,50 +355,6 @@ function executeDelete() {
 </script>
 
 <style scoped>
-/* Plein écran sur mobile : recouvre l'en-tête de l'app, il n'y a qu'une chose à faire. */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  z-index: 45;
-}
-.modal-sheet {
-  background: var(--color-surface);
-  width: 100%;
-  box-sizing: border-box;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  border-radius: 0;
-  overflow: hidden;
-}
-.modal-header {
-  display: flex;
-  flex-direction: column;
-  padding: 0.6rem 1rem 0.4rem;
-  gap: 0.3rem;
-}
-.modal-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.modal-form-title {
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: var(--color-text);
-  line-height: 2.75rem;
-}
-.modal-header {
-  position: relative;
-}
-.modal-header-actions {
-  position: absolute;
-  top: 0.4rem;
-  right: 0.5rem;
-  display: flex;
-  align-items: center;
-}
 .stepper-nav {
   display: flex;
   gap: 0.2rem;
@@ -418,7 +362,7 @@ function executeDelete() {
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-
+  padding-inline: 1rem;
 }
 .stepper-nav::-webkit-scrollbar { display: none; }
 .stepper-btn {
@@ -462,7 +406,7 @@ function executeDelete() {
 .progress-bar {
   height: 0.25rem;
   background: var(--color-bg);
-  margin: 0 1.5rem;
+  margin: 0.4rem 1.5rem 0;
   border-radius: 0.25rem;
   overflow: hidden;
 }
@@ -471,11 +415,10 @@ function executeDelete() {
   background: var(--color-accent);
   transition: width 0.2s ease;
 }
-.modal-body {
-  flex: 1;
-  min-height: 0;
+.steps {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-  position: relative;
 }
 .step-pane {
   position: absolute;
@@ -490,7 +433,7 @@ function executeDelete() {
   text-align: left;
   transform: translateX(var(--drag, 0));
 }
-.modal-body:not(.dragging) .step-pane {
+.steps:not(.dragging) .step-pane {
   transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 .step-head {
@@ -530,40 +473,34 @@ function executeDelete() {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .modal-body:not(.dragging) .step-pane {
+  .steps:not(.dragging) .step-pane {
     transition: none;
   }
 }
-.modal-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--color-bg);
-  flex-shrink: 0;
-}
-.action-nav,
-.action-save {
-  flex: 1;
-  min-width: 0;
-  min-height: 2.75rem;
-  padding-inline: 0.5rem;
-}
 .action-save--last {
-  flex: 2;
+  flex: 2 !important;
 }
+@media (max-width: 1023px) {
+  .app-btn { padding-inline: 0.5rem; }
+}
+/* PC : les étapes se lisent en colonne à gauche, le contenu garde une largeur de lecture. */
 @media (min-width: 1024px) {
-  .modal-backdrop {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2rem;
+  .stepper-nav {
+    flex-direction: column;
+    overflow: visible;
+    padding: 0.5rem 0 0;
   }
-  .modal-sheet {
-    width: 480px;
-    height: calc(100dvh - 4rem);
-    border-radius: 1rem;
+  .stepper-btn {
+    flex-direction: row;
+    gap: 0.75rem;
+    padding: 0 0.85rem;
+    min-height: 2.75rem;
+  }
+  .stepper-label { font-size: 0.95rem; }
+  .step-todo-dot { position: static; margin-left: auto; }
+  .progress-bar { display: none; }
+  .step-pane {
+    padding: 0.75rem max(var(--task-gutter), calc(100% - 2rem - var(--task-content))) 1.5rem 2rem;
   }
 }
 </style>

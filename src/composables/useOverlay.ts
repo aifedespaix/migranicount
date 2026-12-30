@@ -16,6 +16,7 @@ const stack: Overlay[] = []
 let armed = false
 let unwinding = false
 let listening = false
+let unwound: (() => void)[] = []
 
 async function syncHistory(): Promise<void> {
   // Attend la fin du rendu : une fenêtre qui en remplace une autre ne touche pas à l'historique.
@@ -36,6 +37,7 @@ async function syncHistory(): Promise<void> {
 function onPopState(): void {
   if (unwinding) {
     unwinding = false
+    unwound.splice(0).forEach((done) => done())
     void syncHistory()
     return
   }
@@ -77,6 +79,15 @@ function onKeydown(e: KeyboardEvent): void {
   } else if (e.key === 'Tab' && top.root?.value) {
     trapTab(e, top.root.value)
   }
+}
+
+/** À attendre avant `router.push` depuis une fenêtre qui se ferme : elle retire encore son entrée
+ *  d'historique, et le routeur abandonnerait la navigation pour suivre ce retour en arrière. */
+export async function overlaysSettled(): Promise<void> {
+  // Un tour pour démonter la fenêtre, un autre pour que `syncHistory` réagisse.
+  await nextTick()
+  await nextTick()
+  if (unwinding) await new Promise<void>((done) => unwound.push(done))
 }
 
 /** Une fenêtre est ouverte : les gestes de la page derrière elle sont suspendus. */

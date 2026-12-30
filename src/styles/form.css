@@ -91,3 +91,21 @@
   font-size: 0.95rem;
   font-weight: 600;
 }
+
+.field-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--color-muted) 55%, transparent);
+  border-radius: 0.6rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  /* Sous 16 px, un téléphone peut zoomer sur le champ. */
+  font-size: 1rem;
+}
+textarea.field-input {
+  min-height: 3.75rem;
+  resize: vertical;
+}

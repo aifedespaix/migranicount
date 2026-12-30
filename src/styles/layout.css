@@ -57,3 +57,14 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* Page d'une tâche (saisie, doublons) : tout l'écran du téléphone, sans en-tête ni barre du bas. */
+@media (max-width: 767px) {
+  :root.on-task {
+    --header-h: 0px;
+    --bottom-nav-h: 0px;
+  }
+  :root.on-task .header-nav {
+    display: none;
+  }
+}

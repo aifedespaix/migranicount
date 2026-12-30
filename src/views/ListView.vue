@@ -7,7 +7,7 @@
         Aucune crise enregistrée pour le moment. Note ta première crise pour
         commencer à suivre tes statistiques.
       </p>
-      <button class="cta-btn" @click="addFormOpen = true">
+      <button class="cta-btn" @click="router.push({ name: 'crise' })">
         Noter une crise
       </button>
     </div>
@@ -70,7 +70,7 @@
               :migraine="m"
               :duplicated="duplicatedIds.has(m.id)"
               @compare="openDuplicates(m.id)"
-              @click="editId = m.id"
+              @click="router.push({ name: 'crise', query: { id: m.id } })"
               @end="ending = m"
             />
           </ul>
@@ -86,20 +86,16 @@
       @reset="resetFilters"
       @close="filtersOpen = false"
     />
-    <DuplicatesSheet v-if="duplicatesOpen" :focus-id="focusId" @close="duplicatesOpen = false" />
-    <MigraineFormModal v-if="editId" :edit-id="editId" @close="editId = null" />
     <EndMigraineSheet v-if="ending" :migraine="ending" @close="ending = null" />
-    <MigraineFormModal v-if="addFormOpen" @close="addFormOpen = false" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
 import { Search, SlidersHorizontal, X } from "lucide-vue-next";
 import DuplicatesNotice from "../components/DuplicatesNotice.vue";
-import DuplicatesSheet from "../components/DuplicatesSheet.vue";
 import ListFiltersSheet from "../components/ListFiltersSheet.vue";
-import MigraineFormModal from "../components/MigraineForm/MigraineFormModal.vue";
 import MigraineListItem from "../components/MigraineListItem.vue";
 import EndMigraineSheet from "../components/EndMigraineSheet.vue";
 import type { Migraine } from "../types/migraine";
@@ -116,21 +112,17 @@ import {
 } from "../utils/migraineFilters";
 
 const migraines = useMigrainesStore();
-const editId = ref<string | null>(null);
-const addFormOpen = ref(false);
+const router = useRouter();
 const ending = ref<Migraine | null>(null);
 const filters = ref<ListFilters>(emptyFilters());
 const filtersOpen = ref(false);
-const duplicatesOpen = ref(false);
-const focusId = ref<string | undefined>();
 
 const duplicatedIds = computed(
   () => new Set(migraines.duplicates.flat().map((m) => m.id)),
 );
 
 function openDuplicates(id?: string) {
-  focusId.value = id;
-  duplicatesOpen.value = true;
+  void router.push({ name: "doublons", query: id ? { id } : {} });
 }
 
 const sorted = computed(() =>

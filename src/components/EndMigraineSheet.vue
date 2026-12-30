@@ -1,93 +1,81 @@
 <template>
-  <div class="end-backdrop" @click.self="$emit('close')" @pointerdown.stop @touchstart.stop>
-    <div ref="sheetRef" class="end-sheet" role="dialog" aria-modal="true" aria-labelledby="end-sheet-title">
-      <div class="end-grabber" aria-hidden="true"></div>
-      <AppModalCloseBtn class="end-close" @click="$emit('close')" />
-      <h3 id="end-sheet-title">Fin de la crise</h3>
-      <p class="end-sub">
-        Commencée {{ startLabel }} à {{ migraine.heureDebut }}
-      </p>
+  <AppSheet title="Fin de la crise" :subtitle="`Commencée ${startLabel} à ${migraine.heureDebut}`" @close="$emit('close')">
+    <p v-if="isStale" class="end-hint">
+      Cette crise a commencé il y a plus de 24 h. Indique l'heure à laquelle elle s'est terminée.
+    </p>
 
-      <p v-if="isStale" class="end-hint">
-        Cette crise a commencé il y a plus de 24 h. Indique l'heure à laquelle elle s'est terminée.
-      </p>
+    <div v-else class="end-options">
+      <button
+        v-for="opt in options"
+        :key="opt.label"
+        type="button"
+        class="end-option"
+        :class="{ active: heure === opt.heure }"
+        @click="heure = opt.heure"
+      >
+        <span class="end-option-label">{{ opt.label }}</span>
+        <span class="end-option-time">{{ opt.heure }}</span>
+      </button>
+    </div>
 
-      <div v-else class="end-options">
+    <div class="end-custom">
+      <span class="end-custom-label">Heure de fin</span>
+      <TimeField v-model="heure" />
+      <span class="end-duration">{{ endUnknown ? 'Durée à renseigner' : `Durée : ${durationText}` }}</span>
+    </div>
+
+    <div v-if="migraine.intensiteParDefaut" class="end-relief">
+      <p class="end-relief-title">Intensité au plus fort (facultatif)</p>
+      <div class="end-intensity" role="group" aria-label="Intensité au plus fort, de 1 à 10">
         <button
-          v-for="opt in options"
-          :key="opt.label"
+          v-for="n in 10"
+          :key="n"
           type="button"
-          class="end-option"
-          :class="{ active: heure === opt.heure }"
-          @click="heure = opt.heure"
-        >
-          <span class="end-option-label">{{ opt.label }}</span>
-          <span class="end-option-time">{{ opt.heure }}</span>
-        </button>
-      </div>
-
-      <div class="end-custom">
-        <span class="end-custom-label">Heure de fin</span>
-        <TimeField v-model="heure" />
-        <span class="end-duration">{{ endUnknown ? 'Durée à renseigner' : `Durée : ${durationText}` }}</span>
-      </div>
-
-      <div v-if="migraine.intensiteParDefaut" class="end-relief">
-        <p class="end-relief-title">Intensité au plus fort (facultatif)</p>
-        <div class="end-intensity" role="group" aria-label="Intensité au plus fort, de 1 à 10">
-          <button
-            v-for="n in 10"
-            :key="n"
-            type="button"
-            class="pill-btn end-level"
-            :class="{ active: intensite === n }"
-            :aria-pressed="intensite === n"
-            @click="intensite = intensite === n ? null : n"
-          >{{ n }}</button>
-        </div>
-      </div>
-
-      <div v-if="unrated.length" class="end-relief">
-        <p class="end-relief-title">Le traitement t'a soulagé ?</p>
-        <div v-for="p in unrated" :key="p.id" class="end-relief-row">
-          <span class="end-relief-nom">{{ p.nom }}</span>
-          <div class="end-relief-pills">
-            <button
-              v-for="s in soulagementOptions"
-              :key="s.value"
-              type="button"
-              class="pill-btn end-pill"
-              :class="{ active: relief[p.id] === s.value }"
-              @click="relief[p.id] = relief[p.id] === s.value ? undefined : s.value"
-            >{{ s.label }}</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="end-actions">
-        <AppButton variant="muted" ghost size="lg" style="flex:1" @click="$emit('close')">
-          Toujours en cours
-        </AppButton>
-        <AppButton variant="primary" size="lg" style="flex:1.4" @click="confirm">
-          <Check :size="16" />
-          Terminer
-        </AppButton>
+          class="pill-btn end-level"
+          :class="{ active: intensite === n }"
+          :aria-pressed="intensite === n"
+          @click="intensite = intensite === n ? null : n"
+        >{{ n }}</button>
       </div>
     </div>
-  </div>
+
+    <div v-if="unrated.length" class="end-relief">
+      <p class="end-relief-title">Le traitement t'a soulagé ?</p>
+      <div v-for="p in unrated" :key="p.id" class="end-relief-row">
+        <span class="end-relief-nom">{{ p.nom }}</span>
+        <div class="end-relief-pills">
+          <button
+            v-for="s in soulagementOptions"
+            :key="s.value"
+            type="button"
+            class="pill-btn end-pill"
+            :class="{ active: relief[p.id] === s.value }"
+            @click="relief[p.id] = relief[p.id] === s.value ? undefined : s.value"
+          >{{ s.label }}</button>
+        </div>
+      </div>
+    </div>
+
+    <template #footer>
+      <AppButton variant="muted" ghost size="lg" @click="$emit('close')">Toujours en cours</AppButton>
+      <AppButton variant="primary" size="lg" @click="confirm">
+        <Check :size="16" />
+        Terminer
+      </AppButton>
+    </template>
+  </AppSheet>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, computed } from 'vue'
 import { Check } from 'lucide-vue-next'
 import AppButton from './AppButton.vue'
-import AppModalCloseBtn from './AppModalCloseBtn.vue'
+import AppSheet from './AppSheet.vue'
 import TimeField from './TimeField.vue'
 import { useMigrainesStore } from '../stores/migraines'
 import { useToastStore } from '../stores/toast'
 import { formatMigraineTitleDate, formatRelative, nowHHmm } from '../utils/date'
 import { durationLabel, isEndUnknown, quickEndOptions, startedOverADayAgo } from '../utils/ongoing'
-import { useOverlay } from '../composables/useOverlay'
 import type { Migraine, Soulagement } from '../types/migraine'
 
 const props = defineProps<{ migraine: Migraine }>()
@@ -108,9 +96,6 @@ const ended = computed(() => ({ heureDebut: props.migraine.heureDebut, heureFin:
 const endUnknown = computed(() => isEndUnknown(ended.value))
 const durationText = computed(() => durationLabel(ended.value))
 const intensite = ref<number | null>(null)
-
-const sheetRef = ref<HTMLElement | null>(null)
-useOverlay(() => emit('close'), sheetRef)
 
 const soulagementOptions: { value: Soulagement; label: string }[] = [
   { value: 'oui', label: 'Oui' },
@@ -139,54 +124,6 @@ function confirm() {
 </script>
 
 <style scoped>
-.end-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 60;
-}
-.end-sheet {
-  position: relative;
-  background: var(--color-surface);
-  color: var(--color-text);
-  width: 100%;
-  max-width: 480px;
-  max-height: 90dvh;
-  overflow-y: auto;
-  box-sizing: border-box;
-  border-radius: 1rem 1rem 0 0;
-  padding: 0.5rem 1.25rem max(1rem, env(safe-area-inset-bottom));
-  text-align: left;
-  animation: end-sheet-up 0.2s ease;
-}
-@keyframes end-sheet-up {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
-}
-.end-grabber {
-  width: 2.5rem;
-  height: 0.25rem;
-  border-radius: 0.25rem;
-  background: color-mix(in srgb, var(--color-muted) 40%, transparent);
-  margin: 0 auto 0.75rem;
-}
-.end-close {
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
-}
-h3 {
-  margin: 0;
-  font-size: 1.15rem;
-}
-.end-sub {
-  margin: 0.15rem 0 1rem;
-  font-size: 0.85rem;
-  color: var(--color-muted);
-}
 .end-hint {
   margin: 0 0 1rem;
   padding: 0.6rem 0.75rem;
@@ -283,14 +220,5 @@ h3 {
 .end-pill {
   min-height: 2.75rem;
   padding: 0.3rem 0.7rem;
-}
-.end-actions {
-  display: flex;
-  gap: 0.5rem;
-}
-@media (min-width: 1024px) {
-  .end-backdrop { align-items: center; }
-  .end-sheet { border-radius: 1rem; padding-bottom: 1.25rem; }
-  .end-grabber { visibility: hidden; }
 }
 </style>

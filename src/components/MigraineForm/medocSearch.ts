@@ -9,7 +9,7 @@ export function normalizeSearch(s: string): string {
     .trim()
 }
 
-/** Médicaments de crise du répertoire, les plus utilisés d'abord (ordre alphabétique à égalité). */
+/** Médicaments de crise du catalogue, les plus utilisés d'abord (ordre alphabétique à égalité). */
 export function quickPickMedocs(favoris: MedocFavori[]): MedocFavori[] {
   return favoris
     .filter((f) => !f.isLongTermTreatment)
@@ -17,9 +17,9 @@ export function quickPickMedocs(favoris: MedocFavori[]): MedocFavori[] {
 }
 
 export interface MedocSearchResult {
-  /** Correspondances dans le répertoire de l'utilisateur. */
+  /** Correspondances dans le catalogue de l'utilisateur. */
   favoris: MedocFavori[]
-  /** Correspondances du catalogue par défaut, absentes du répertoire. */
+  /** Correspondances parmi les médicaments proposés, absentes du catalogue. */
   catalogue: DefaultMedication[]
   /** Vrai si aucun médicament ne porte exactement ce nom : on propose alors de le créer. */
   canCreate: boolean

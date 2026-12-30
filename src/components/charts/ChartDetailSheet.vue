@@ -1,10 +1,6 @@
 <template>
-  <BaseModal :z-index="50" @close="$emit('close')">
-    <div class="chart-detail-panel" role="dialog" aria-modal="true">
-      <header class="chart-detail-header">
-        <h2>{{ title }}</h2>
-        <p v-if="rangeLabel" class="chart-detail-range">{{ rangeLabel }}</p>
-      </header>
+  <AppSheet wide :title="title" :subtitle="rangeLabel" @close="$emit('close')">
+    <div class="chart-detail-panel">
 
       <div v-if="hasPeriodSelector" class="period-selector">
         <button
@@ -17,7 +13,7 @@
       </div>
 
       <div class="chart-detail-body">
-        <div class="chart-detail-chart">
+        <div class="chart-detail-chart" :class="{ 'chart-detail-chart--auto': chart === 'heatmap' }">
           <FrequencyChart v-if="chart === 'frequency'" :migraines="migraines" :period="localPeriod" :treatments="activeTreatments" />
           <IntensityChart v-else-if="chart === 'intensity'" :migraines="migraines" :period="localPeriod" :treatments="activeTreatments" />
           <IntensityDistributionChart v-else-if="chart === 'intensity-distribution'" :migraines="migraines" />
@@ -99,12 +95,12 @@
         </div>
       </div>
     </div>
-  </BaseModal>
+  </AppSheet>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import BaseModal from '../BaseModal.vue'
+import AppSheet from '../AppSheet.vue'
 import TreatmentLegend from './TreatmentLegend.vue'
 import FrequencyChart from './FrequencyChart.vue'
 import IntensityChart from './IntensityChart.vue'
@@ -214,43 +210,23 @@ const bestDelay = computed(() => {
 
 <style scoped>
 .chart-detail-panel {
-  background: var(--color-surface);
-  color: var(--color-text);
-  width: min(90vw, 960px);
-  height: min(85vh, 720px);
-  border-radius: 0.75rem;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-}
-.chart-detail-header {
-  display: flex;
-  flex-direction: column;
-  padding: 1rem 1.5rem;
-  border-bottom: 1px solid var(--color-muted);
-  flex-shrink: 0;
-}
-.chart-detail-header h2 {
-  margin: 0;
-}
-.chart-detail-range {
-  font-size: 0.85rem;
-  color: var(--color-muted);
+  gap: 1rem;
 }
 .period-selector {
   display: flex;
   gap: 0.5rem;
-  padding: 0.75rem 1.5rem 0;
-  flex-shrink: 0;
 }
 .period-btn {
-  padding: 0.3rem 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 1rem;
   border-radius: 1rem;
   border: 1px solid var(--color-muted);
   background: none;
   color: var(--color-muted);
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.88rem;
   cursor: pointer;
 }
 .period-btn.active {
@@ -259,16 +235,15 @@ const bestDelay = computed(() => {
   border-color: var(--color-accent);
 }
 .chart-detail-body {
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 1rem 1.5rem;
   gap: 1rem;
-  overflow-y: auto;
 }
+/* Les graphiques prennent toute la hauteur de leur conteneur : il lui en faut une. */
 .chart-detail-chart {
-  flex: 1;
-  min-height: 240px;
+  height: clamp(240px, 45dvh, 440px);
+}
+.chart-detail-chart--auto {
+  height: auto;
 }
 </style>

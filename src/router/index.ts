@@ -6,12 +6,16 @@ import SettingsView from '../views/SettingsView.vue'
 import ProfileView from '../views/ProfileView.vue'
 import ConfidentialiteView from '../views/ConfidentialiteView.vue'
 import MentionsLegalesView from '../views/MentionsLegalesView.vue'
+import DuplicatesView from '../views/DuplicatesView.vue'
+import MigraineView from '../views/MigraineView.vue'
 import { applySeo } from '../composables/useHead'
 import type { SeoMeta } from '../composables/useHead'
 
 declare module 'vue-router' {
   interface RouteMeta {
     seo?: SeoMeta
+    /** Tâche en plusieurs étapes : plein écran sur mobile, sans barre du bas. */
+    task?: boolean
   }
 }
 
@@ -97,6 +101,32 @@ export const router = createRouter({
           robots: 'noindex, nofollow',
         }
       }
+    },
+    {
+      path: '/crise',
+      name: 'crise',
+      component: MigraineView,
+      meta: {
+        task: true,
+        seo: {
+          title: 'Saisie d’une crise',
+          description: 'Notez une crise de migraine dans Migracount.',
+          robots: 'noindex, nofollow',
+        },
+      },
+    },
+    {
+      path: '/doublons',
+      name: 'doublons',
+      component: DuplicatesView,
+      meta: {
+        task: true,
+        seo: {
+          title: 'Crises en double',
+          description: 'Comparez les copies d’une même crise et choisissez celle à garder.',
+          robots: 'noindex, nofollow',
+        },
+      },
     },
     {
       path: '/confidentialite/',

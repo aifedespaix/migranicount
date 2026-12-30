@@ -2,20 +2,23 @@
   <SideNav :has-draft="hasDraft" @add="openForm" />
   <HeaderNav />
   <main class="app-main">
-    <UpdateBanner />
-    <SyncBanner />
-    <OngoingMigraineBanner @edit="editId = $event" />
+    <!-- Rien ne vient interrompre une saisie : ces avis attendent le retour aux pages du menu. -->
+    <template v-if="!isTask">
+      <UpdateBanner />
+      <SyncBanner />
+      <OngoingMigraineBanner />
+    </template>
     <div class="app-view">
       <TabPages ref="pagesRef" />
-      <div v-if="!isTab" class="legal-page">
-        <RouterView />
+      <div v-if="!isTab" :class="isTask ? 'task-page' : 'legal-page'">
+        <RouterView :key="`${String(route.name)}:${route.query.id ?? ''}`" />
       </div>
     </div>
   </main>
-  <AddFab :has-draft="hasDraft" @add="openForm" />
-  <BottomNav @reselect="pagesRef?.scrollToTop()" />
-  <MigraineFormModal v-if="formOpen" @close="onFormClose" />
-  <MigraineFormModal v-if="editId" :edit-id="editId" @close="editId = null" />
+  <template v-if="!isTask">
+    <AddFab :has-draft="hasDraft" @add="openForm" />
+    <BottomNav @reselect="pagesRef?.scrollToTop()" />
+  </template>
   <ConfirmDialog
     v-if="showDraftDialog"
     title="Reprendre ta saisie ?"
@@ -32,12 +35,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, nextTick, ref, onMounted, onUnmounted, watch, watchEffect } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AddFab from './components/AddFab.vue'
 import HeaderNav from './components/HeaderNav.vue'
 import BottomNav from './components/BottomNav.vue'
-import MigraineFormModal from './components/MigraineForm/MigraineFormModal.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
 import SyncBanner from './components/SyncBanner.vue'
 import OngoingMigraineBanner from './components/OngoingMigraineBanner.vue'
@@ -49,6 +51,7 @@ import AnalyticsNotice from './components/AnalyticsNotice.vue'
 import { useSettingsStore } from './stores/settings'
 import { useAnalytics } from './composables/useAnalytics'
 import { hasSavedDraft, clearDraft } from './components/MigraineForm/draft'
+import { overlaysSettled } from './composables/useOverlay'
 import { syncStatus } from './lib/syncStatus'
 import { useSync } from './composables/useSync'
 import { tabIndex } from './navigation'
@@ -89,36 +92,42 @@ onUnmounted(() => {
 })
 
 const route = useRoute()
+const router = useRouter()
 const isTab = computed(() => route.name === undefined || tabIndex(route.name) >= 0)
 const pagesRef = ref<InstanceType<typeof TabPages> | null>(null)
-const formOpen = ref(false)
-const editId = ref<string | null>(null)
+const isTask = computed(() => !!route.meta.task)
+watchEffect(() => document.documentElement.classList.toggle('on-task', isTask.value))
+
 const showDraftDialog = ref(false)
 const hasDraft = ref(hasSavedDraft())
 
-function openForm() {
-  if (hasDraft.value) {
-    showDraftDialog.value = true
-  } else {
-    formOpen.value = true
+/** La saisie en cours n'est « à reprendre » qu'une fois sa page quittée. */
+const onNewForm = computed(() => route.name === 'crise' && !route.query.id)
+watch(onNewForm, async (on) => {
+  if (on) {
+    hasDraft.value = false
+    return
   }
+  // Le formulaire range sa saisie en se fermant.
+  await nextTick()
+  hasDraft.value = hasSavedDraft()
+}, { flush: 'post' })
+
+function openForm() {
+  if (onNewForm.value) return
+  if (hasDraft.value) showDraftDialog.value = true
+  else void router.push({ name: 'crise' })
 }
 
-function resumeDraft() {
+async function resumeDraft() {
   showDraftDialog.value = false
-  formOpen.value = true
+  await overlaysSettled()
+  void router.push({ name: 'crise' })
 }
 
 function startFresh() {
-  showDraftDialog.value = false
   clearDraft()
-  hasDraft.value = false
-  formOpen.value = true
-}
-
-function onFormClose() {
-  formOpen.value = false
-  hasDraft.value = hasSavedDraft()
+  void resumeDraft()
 }
 </script>
 
@@ -135,9 +144,13 @@ function onFormClose() {
   overflow: hidden;
   position: relative;
 }
-.legal-page {
+.legal-page,
+.task-page {
   position: absolute;
   inset: 0;
   background: var(--color-bg);
+}
+.task-page {
+  container-type: inline-size;
 }
 </style>

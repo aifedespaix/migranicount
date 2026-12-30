@@ -78,115 +78,48 @@
             :key="item.id"
             class="catalog-item"
           >
-            <div
-              v-if="editingMedoc !== null && editingMedoc.id === item.id"
-              class="catalog-edit-form"
-            >
-              <input
-                v-model="editingMedoc.newNom"
-                placeholder="Nom"
-                class="catalog-input"
-                @keyup.enter="saveMedocEdit"
-                @keyup.escape="editingMedoc = null"
-              />
-              <input
-                v-model="editingMedoc.description"
-                placeholder="Description (optionnel)"
-                class="catalog-input"
-                @keyup.enter="saveMedocEdit"
-                @keyup.escape="editingMedoc = null"
-              />
-              <input
-                v-model.number="editingMedoc.posologieParJour"
-                type="number"
-                min="1"
-                max="24"
-                placeholder="Prises/jour (optionnel)"
-                class="catalog-input"
-                @keyup.enter="saveMedocEdit"
-                @keyup.escape="editingMedoc = null"
-              />
-              <input
-                v-model.number="editingMedoc.intervalleHeures"
-                type="number"
-                min="0.5"
-                max="48"
-                step="0.5"
-                placeholder="Intervalle (heures, optionnel)"
-                class="catalog-input"
-                @keyup.enter="saveMedocEdit"
-                @keyup.escape="editingMedoc = null"
-              />
-              <label class="catalog-toggle-label">
-                <input
-                  v-model="editingMedoc.isLongTermTreatment"
-                  type="checkbox"
-                  class="catalog-toggle"
-                />
-                Traitement de fond (préventif)
-              </label>
-              <div class="catalog-edit-actions">
-                <AppButton
-                  variant="muted"
-                  ghost
-                  size="sm"
-                  @click="editingMedoc = null"
-                >
-                  Annuler
-                </AppButton>
-                <AppButton
-                  variant="primary"
-                  size="sm"
-                  @click="saveMedocEdit"
-                >
-                  Enregistrer
-                </AppButton>
-              </div>
+            <div class="catalog-item-info">
+              <span class="catalog-item-nom">{{ item.nom }}</span>
+              <span
+                v-if="item.description"
+                class="catalog-item-desc"
+                >{{ item.description }}</span
+              >
+              <span
+                v-if="item.posologieParJour || item.intervalleHeures"
+                class="catalog-item-desc"
+                >{{
+                  [
+                    item.posologieParJour
+                      ? `${item.posologieParJour}× /jour`
+                      : null,
+                    item.intervalleHeures
+                      ? `≥${item.intervalleHeures}h entre prises`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                }}</span
+              >
             </div>
-            <template v-else>
-              <div class="catalog-item-info">
-                <span class="catalog-item-nom">{{ item.nom }}</span>
-                <span
-                  v-if="item.description"
-                  class="catalog-item-desc"
-                  >{{ item.description }}</span
-                >
-                <span
-                  v-if="item.posologieParJour || item.intervalleHeures"
-                  class="catalog-item-desc"
-                  >{{
-                    [
-                      item.posologieParJour
-                        ? `${item.posologieParJour}× /jour`
-                        : null,
-                      item.intervalleHeures
-                        ? `≥${item.intervalleHeures}h entre prises`
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  }}</span
-                >
-              </div>
-              <div class="catalog-item-actions">
-                <button
-                  type="button"
-                  class="icon-action-btn"
-                  title="Modifier"
-                  @click="startMedocEdit(item)"
-                >
-                  <Pencil :size="15" />
-                </button>
-                <button
-                  type="button"
-                  class="icon-action-btn icon-action-btn--danger"
-                  title="Supprimer"
-                  @click="deleteMedoc(item.id)"
-                >
-                  <Trash2 :size="15" />
-                </button>
-              </div>
-            </template>
+            <div class="catalog-item-actions">
+              <button
+                type="button"
+                class="icon-action-btn"
+                title="Modifier"
+                @click="editedMedoc = item"
+              >
+                <Pencil :size="15" />
+              </button>
+              <button
+                type="button"
+                class="icon-action-btn icon-action-btn--danger"
+                title="Supprimer"
+                @click="deleteMedoc(item.id)"
+              >
+                <Trash2 :size="15" />
+              </button>
+            </div>
           </li>
           <li
             v-if="medocs.crisisMeds.length === 0"
@@ -209,266 +142,49 @@
             :key="item.id"
             class="catalog-item catalog-item--fond"
           >
-            <div
-              v-if="editingMedoc !== null && editingMedoc.id === item.id"
-              class="catalog-edit-form"
-            >
-              <input
-                v-model="editingMedoc.newNom"
-                placeholder="Nom"
-                class="catalog-input"
-                @keyup.enter="saveMedocEdit"
-                @keyup.escape="editingMedoc = null"
-              />
-              <input
-                v-model="editingMedoc.description"
-                placeholder="Description (optionnel)"
-                class="catalog-input"
-                @keyup.enter="saveMedocEdit"
-                @keyup.escape="editingMedoc = null"
-              />
-              <input
-                v-model.number="editingMedoc.posologieParJour"
-                type="number"
-                min="1"
-                max="24"
-                placeholder="Prises/jour (optionnel)"
-                class="catalog-input"
-                @keyup.enter="saveMedocEdit"
-                @keyup.escape="editingMedoc = null"
-              />
-              <input
-                v-model.number="editingMedoc.intervalleHeures"
-                type="number"
-                min="0.5"
-                max="48"
-                step="0.5"
-                placeholder="Intervalle (heures, optionnel)"
-                class="catalog-input"
-                @keyup.enter="saveMedocEdit"
-                @keyup.escape="editingMedoc = null"
-              />
-              <textarea
-                v-model="editingMedoc.expectedEffects"
-                placeholder="Effets attendus (optionnel)"
-                class="catalog-input catalog-textarea"
-                rows="2"
-              />
-              <textarea
-                v-model="editingMedoc.sideEffects"
-                placeholder="Effets secondaires (optionnel)"
-                class="catalog-input catalog-textarea"
-                rows="2"
-              />
-              <label class="catalog-toggle-label">
-                <input
-                  v-model="editingMedoc.isLongTermTreatment"
-                  type="checkbox"
-                  class="catalog-toggle"
-                />
-                Traitement de fond (préventif)
-              </label>
-              <!-- Périodes de traitement -->
-              <div class="periods-section">
-                <div class="periods-header">Périodes de prise</div>
-                <div
-                  v-for="period in item.treatmentPeriods ?? []"
+            <div class="catalog-item-info">
+              <span class="catalog-item-nom">{{ item.nom }}</span>
+              <span
+                v-if="item.description"
+                class="catalog-item-desc"
+                >{{ item.description }}</span
+              >
+              <div
+                v-if="item.treatmentPeriods?.length"
+                class="catalog-period-chips"
+              >
+                <span
+                  v-for="period in item.treatmentPeriods"
                   :key="period.id"
-                  class="period-row"
+                  class="period-chip"
+                  :class="{ 'period-chip--ongoing': !period.endDate }"
+                  >{{ formatPeriod(period) }}</span
                 >
-                  <div
-                    v-if="
-                      editingPeriod?.medocId === item.id &&
-                      editingPeriod.periodId === period.id
-                    "
-                    class="period-edit-form"
-                  >
-                    <input
-                      v-model="editingPeriod.startDate"
-                      type="date"
-                      class="catalog-input"
-                    />
-                    <label class="catalog-toggle-label">
-                      <input
-                        v-model="editingPeriod.ongoing"
-                        type="checkbox"
-                        class="catalog-toggle"
-                      />
-                      En cours
-                    </label>
-                    <input
-                      v-if="!editingPeriod.ongoing"
-                      v-model="editingPeriod.endDate"
-                      type="date"
-                      class="catalog-input"
-                    />
-                    <div class="catalog-edit-actions">
-                      <AppButton
-                        variant="muted"
-                        ghost
-                        size="sm"
-                        @click="cancelPeriod"
-                      >
-                        Annuler
-                      </AppButton>
-                      <AppButton
-                        variant="primary"
-                        size="sm"
-                        @click="savePeriod"
-                      >
-                        OK
-                      </AppButton>
-                    </div>
-                  </div>
-                  <template v-else>
-                    <span
-                      class="period-chip"
-                      :class="{
-                        'period-chip--ongoing': !period.endDate,
-                      }"
-                    >
-                      {{ formatPeriodChip(period) }}
-                    </span>
-                    <div class="catalog-item-actions">
-                      <button
-                        type="button"
-                        class="icon-action-btn"
-                        title="Modifier"
-                        @click="openEditPeriod(item.id, period)"
-                      >
-                        <Pencil :size="13" />
-                      </button>
-                      <button
-                        type="button"
-                        class="icon-action-btn icon-action-btn--danger"
-                        title="Supprimer"
-                        @click="deletePeriod(item.id, period.id)"
-                      >
-                        <Trash2 :size="13" />
-                      </button>
-                    </div>
-                  </template>
-                </div>
-                <!-- Formulaire ajout période -->
-                <div
-                  v-if="
-                    editingPeriod?.medocId === item.id &&
-                    editingPeriod.periodId === null
-                  "
-                  class="period-edit-form"
-                >
-                  <input
-                    v-model="editingPeriod.startDate"
-                    type="date"
-                    class="catalog-input"
-                  />
-                  <label class="catalog-toggle-label">
-                    <input
-                      v-model="editingPeriod.ongoing"
-                      type="checkbox"
-                      class="catalog-toggle"
-                    />
-                    En cours
-                  </label>
-                  <input
-                    v-if="!editingPeriod.ongoing"
-                    v-model="editingPeriod.endDate"
-                    type="date"
-                    class="catalog-input"
-                  />
-                  <div class="catalog-edit-actions">
-                    <AppButton
-                      variant="muted"
-                      ghost
-                      size="sm"
-                      @click="cancelPeriod"
-                    >
-                      Annuler
-                    </AppButton>
-                    <AppButton
-                      variant="primary"
-                      size="sm"
-                      @click="savePeriod"
-                    >
-                      Ajouter
-                    </AppButton>
-                  </div>
-                </div>
-                <button
-                  v-else
-                  type="button"
-                  class="btn-add-period"
-                  @click="openAddPeriod(item.id)"
-                >
-                  <Plus :size="12" /> Ajouter une période
-                </button>
               </div>
-              <div class="catalog-edit-actions">
-                <AppButton
-                  variant="muted"
-                  ghost
-                  size="sm"
-                  @click="
-                    editingMedoc = null;
-                    editingPeriod = null;
-                  "
-                >
-                  Annuler
-                </AppButton>
-                <AppButton
-                  variant="primary"
-                  size="sm"
-                  @click="saveMedocEdit"
-                >
-                  Enregistrer
-                </AppButton>
-              </div>
+              <span
+                v-else
+                class="catalog-item-desc catalog-item-desc--muted"
+                >Aucune période définie</span
+              >
             </div>
-            <template v-else>
-              <div class="catalog-item-info">
-                <span class="catalog-item-nom">{{ item.nom }}</span>
-                <span
-                  v-if="item.description"
-                  class="catalog-item-desc"
-                  >{{ item.description }}</span
-                >
-                <div
-                  v-if="item.treatmentPeriods?.length"
-                  class="catalog-period-chips"
-                >
-                  <span
-                    v-for="period in item.treatmentPeriods"
-                    :key="period.id"
-                    class="period-chip"
-                    :class="{ 'period-chip--ongoing': !period.endDate }"
-                    >{{ formatPeriodChip(period) }}</span
-                  >
-                </div>
-                <span
-                  v-else
-                  class="catalog-item-desc catalog-item-desc--muted"
-                  >Aucune période définie</span
-                >
-              </div>
-              <div class="catalog-item-actions">
-                <button
-                  type="button"
-                  class="icon-action-btn"
-                  title="Modifier"
-                  @click="startMedocEdit(item)"
-                >
-                  <Pencil :size="15" />
-                </button>
-                <button
-                  type="button"
-                  class="icon-action-btn icon-action-btn--danger"
-                  title="Supprimer"
-                  @click="deleteMedoc(item.id)"
-                >
-                  <Trash2 :size="15" />
-                </button>
-              </div>
-            </template>
+            <div class="catalog-item-actions">
+              <button
+                type="button"
+                class="icon-action-btn"
+                title="Modifier"
+                @click="editedMedoc = item"
+              >
+                <Pencil :size="15" />
+              </button>
+              <button
+                type="button"
+                class="icon-action-btn icon-action-btn--danger"
+                title="Supprimer"
+                @click="deleteMedoc(item.id)"
+              >
+                <Trash2 :size="15" />
+              </button>
+            </div>
           </li>
           <li
             v-if="medocs.longTermMeds.length === 0"
@@ -580,7 +296,8 @@
       </div>
     </div>
 
-    <AddMedocModal v-if="showAddMedoc" @close="showAddMedoc = false" />
+    <MedocSheet v-if="showAddMedoc" @close="showAddMedoc = false" />
+    <MedocSheet v-if="editedMedoc" :medoc="editedMedoc" @close="editedMedoc = null" />
 
     <UnsavedChangesDialog
       v-if="showUnsavedDialog"
@@ -613,11 +330,10 @@ import { useDeclencheursStore } from "../stores/declencheurs";
 import { useMedocsFavorisStore } from "../stores/medocsFavoris";
 import { useSymptomesStore } from "../stores/symptomes";
 import { useToastStore } from "../stores/toast";
-import type { MedocFavori, TreatmentPeriod, CatalogTag } from "../types/migraine";
-import { periodsOverlap } from "../lib/periodMerge";
-import { todayISO } from "../utils/date";
+import type { MedocFavori, CatalogTag } from "../types/migraine";
+import { formatPeriod } from "../utils/period";
 import { capitalizeFirstLetter } from "../utils/text";
-import AddMedocModal from "../components/AddMedocModal.vue";
+import MedocSheet from "../components/MedocSheet.vue";
 
 const medocs = useMedocsFavorisStore();
 const symptomes = useSymptomesStore();
@@ -648,149 +364,7 @@ function goToTab(i: number) {
 // ─── Médicaments ──────────────────────────────────────────────────────────
 
 const showAddMedoc = ref(false);
-
-// ─── Édition médicaments ───────────────────────────────────────────────────
-
-const editingMedoc = ref<{
-  id: string;
-  newNom: string;
-  description: string;
-  posologieParJour: number | undefined;
-  intervalleHeures: number | undefined;
-  isLongTermTreatment: boolean;
-  sideEffects: string;
-  expectedEffects: string;
-} | null>(null);
-
-function startMedocEdit(item: MedocFavori) {
-  editingMedoc.value = {
-    id: item.id,
-    newNom: item.nom,
-    description: item.description ?? "",
-    posologieParJour: item.posologieParJour,
-    intervalleHeures: item.intervalleHeures,
-    isLongTermTreatment: item.isLongTermTreatment ?? false,
-    sideEffects: item.sideEffects ?? "",
-    expectedEffects: item.expectedEffects ?? "",
-  };
-}
-
-function saveMedocEdit() {
-  if (!editingMedoc.value) return;
-  const {
-    id,
-    newNom,
-    description,
-    posologieParJour,
-    intervalleHeures,
-    isLongTermTreatment,
-    sideEffects,
-    expectedEffects,
-  } = editingMedoc.value;
-  const capitalized = capitalizeFirstLetter(newNom.trim());
-  if (capitalized) medocs.renameMedoc(id, capitalized);
-  medocs.updateDescription(id, description);
-  medocs.updatePosologie(
-    id,
-    posologieParJour && !isNaN(posologieParJour) ? posologieParJour : undefined,
-    intervalleHeures && !isNaN(intervalleHeures) ? intervalleHeures : undefined,
-  );
-  medocs.updateDetails(id, {
-    isLongTermTreatment,
-    sideEffects: sideEffects || undefined,
-    expectedEffects: expectedEffects || undefined,
-  });
-  editingMedoc.value = null;
-  editingPeriod.value = null;
-}
-
-// ─── Périodes de traitement ───────────────────────────────────────────────
-
-const editingPeriod = ref<{
-  medocId: string;
-  periodId: string | null;
-  startDate: string;
-  endDate: string;
-  ongoing: boolean;
-} | null>(null);
-
-function openAddPeriod(medocId: string) {
-  editingPeriod.value = {
-    medocId,
-    periodId: null,
-    startDate: todayISO(),
-    endDate: "",
-    ongoing: true,
-  };
-}
-
-function openEditPeriod(medocId: string, period: TreatmentPeriod) {
-  editingPeriod.value = {
-    medocId,
-    periodId: period.id,
-    startDate: period.startDate,
-    endDate: period.endDate ?? "",
-    ongoing: period.endDate === null,
-  };
-}
-
-function savePeriod() {
-  if (!editingPeriod.value) return;
-  const { medocId, periodId, startDate, endDate, ongoing } = editingPeriod.value;
-  if (!startDate) return;
-  const finalEndDate = ongoing ? null : endDate || null;
-  if (finalEndDate && finalEndDate < startDate) {
-    toastStore.add({
-      type: "danger",
-      message: "La date de fin doit être postérieure à la date de début",
-    });
-    return;
-  }
-  const period = { startDate, endDate: finalEndDate };
-
-  const medoc = medocs.favoris.find((m) => m.id === medocId);
-  const otherPeriods = (medoc?.treatmentPeriods ?? []).filter((p) => p.id !== periodId);
-  if (otherPeriods.some((p) => periodsOverlap(p, period))) {
-    toastStore.add({
-      type: "danger",
-      message: "Cette période chevauche une période existante pour ce médicament",
-    });
-  }
-
-  if (periodId === null) medocs.addPeriod(medocId, period);
-  else medocs.updatePeriod(medocId, periodId, period);
-  editingPeriod.value = null;
-}
-
-function cancelPeriod() {
-  editingPeriod.value = null;
-}
-
-function formatPeriodChip(period: TreatmentPeriod): string {
-  const start = formatShortDate(period.startDate);
-  return period.endDate
-    ? `${start} → ${formatShortDate(period.endDate)}`
-    : `${start} → en cours`;
-}
-
-function formatShortDate(iso: string): string {
-  const [year, month] = iso.split("-");
-  const months = [
-    "jan",
-    "fév",
-    "mar",
-    "avr",
-    "mai",
-    "juin",
-    "juil",
-    "août",
-    "sep",
-    "oct",
-    "nov",
-    "déc",
-  ];
-  return `${months[parseInt(month) - 1]} ${year}`;
-}
+const editedMedoc = ref<MedocFavori | null>(null);
 
 // ─── Symptômes ────────────────────────────────────────────────────────────
 
@@ -853,17 +427,10 @@ function deleteDeclencheur(tag: CatalogTag) {
   });
 }
 
-function deletePeriod(medocId: string, periodId: string) {
-  medocs.removePeriod(medocId, periodId);
-  toastStore.add({ type: "danger", message: "Période supprimée" });
-}
-
 // ─── Protection contre la perte de saisie ──────────────────────────────────
 
 const hasUnsavedEdit = computed(
   () =>
-    !!editingMedoc.value ||
-    !!editingPeriod.value ||
     !!editingSymptome.value ||
     !!newSymptomeNom.value.trim() ||
     !!newDeclencheurTag.value.trim(),
@@ -882,16 +449,12 @@ function guardAction(action: () => void) {
 }
 
 function saveAllPending() {
-  if (editingPeriod.value) savePeriod();
-  if (editingMedoc.value) saveMedocEdit();
   if (editingSymptome.value) saveSymptomeEdit();
   if (newSymptomeNom.value.trim()) addSymptome();
   if (newDeclencheurTag.value.trim()) addDeclencheur();
 }
 
 function discardAllPending() {
-  editingMedoc.value = null;
-  editingPeriod.value = null;
   editingSymptome.value = null;
   newSymptomeNom.value = "";
   newDeclencheurTag.value = "";
@@ -1069,12 +632,6 @@ h1 {
   flex: 1;
   min-width: 0;
 }
-.catalog-item-nom-row {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-}
 .catalog-item-nom {
   font-size: 0.9rem;
   font-weight: 500;
@@ -1091,19 +648,6 @@ h1 {
 }
 .catalog-item-desc--muted {
   font-style: italic;
-}
-.catalog-item-badge {
-  align-self: flex-start;
-  font-size: 0.6rem;
-  color: var(--color-muted);
-  border: 1px solid var(--color-muted);
-  border-radius: 0.25rem;
-  padding: 0 0.3rem;
-  flex-shrink: 0;
-}
-.badge--fond {
-  color: var(--color-info, #0ea5e9);
-  border-color: var(--color-info, #0ea5e9);
 }
 .catalog-item-actions {
   display: flex;
@@ -1152,50 +696,6 @@ h1 {
   color: var(--color-info, #0ea5e9);
 }
 
-/* ─── Section périodes (dans l'édition) ─────────────────────────────────── */
-.periods-section {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.5rem 0.6rem;
-  background: color-mix(in srgb, var(--color-info, #0ea5e9) 6%, transparent);
-  border-radius: 0.4rem;
-  border: 1px solid
-    color-mix(in srgb, var(--color-info, #0ea5e9) 25%, transparent);
-}
-.periods-header {
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: var(--color-info, #0ea5e9);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.period-row {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-.period-edit-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  width: 100%;
-}
-.btn-add-period {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--color-info, #0ea5e9);
-  background: none;
-  border: 1px dashed
-    color-mix(in srgb, var(--color-info, #0ea5e9) 40%, transparent);
-  border-radius: 0.4rem;
-  padding: 0.25rem 0.6rem;
-  cursor: pointer;
-  align-self: flex-start;
-}
-
 /* ─── Formulaires ───────────────────────────────────────────────────────── */
 .catalog-edit-form {
   display: flex;
@@ -1217,28 +717,6 @@ h1 {
   flex: 1;
   font-size: 0.9rem;
   font-family: inherit;
-}
-.catalog-textarea {
-  resize: vertical;
-  min-height: 3.5rem;
-}
-.catalog-toggle-label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.8rem;
-  color: var(--color-text);
-  cursor: pointer;
-}
-.catalog-toggle-label--inline {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-.catalog-toggle {
-  width: 1rem;
-  height: 1rem;
-  cursor: pointer;
-  accent-color: var(--color-accent);
 }
 @media (min-width: 768px) {
   .catalog-add-btn {
