@@ -68,6 +68,10 @@
       <Merge :size="15" aria-hidden="true" />
       Fusionner deux éléments
     </button>
+    <button v-if="tabIndex === 0 && medocs.incomplete.length" type="button" class="catalog-merge-btn catalog-fill-btn" @click="fillMedocs">
+      <BookOpenCheck :size="15" aria-hidden="true" />
+      Compléter {{ plural(medocs.incomplete.length, "fiche") }} avec les infos officielles
+    </button>
     <p v-if="tabIndex > 0" class="catalog-legend">
       <Lock :size="12" aria-hidden="true" /> fourni par l'appli, non modifiable
     </p>
@@ -117,7 +121,7 @@
                 type="button"
                 class="icon-action-btn"
                 title="Modifier"
-                @click="editedMedoc = item"
+                @click="editMedoc(item)"
               >
                 <Pencil :size="15" />
               </button>
@@ -182,7 +186,7 @@
                 type="button"
                 class="icon-action-btn"
                 title="Modifier"
-                @click="editedMedoc = item"
+                @click="editMedoc(item)"
               >
                 <Pencil :size="15" />
               </button>
@@ -298,7 +302,6 @@
     </div>
 
     <MedocSheet v-if="showAddMedoc" @close="showAddMedoc = false" />
-    <MedocSheet v-if="editedMedoc" :medoc="editedMedoc" @close="editedMedoc = null" />
 
     <UnsavedChangesDialog
       v-if="showUnsavedDialog"
@@ -316,6 +319,7 @@
 
 <script setup lang="ts">
 import {
+  BookOpenCheck,
   Heart,
   Lock,
   Merge,
@@ -384,7 +388,18 @@ function openMerge() {
 // ─── Médicaments ──────────────────────────────────────────────────────────
 
 const showAddMedoc = ref(false);
-const editedMedoc = ref<MedocFavori | null>(null);
+function editMedoc(medoc: MedocFavori) {
+  void router.push({ name: "medicament", query: { id: medoc.id } });
+}
+function fillMedocs() {
+  const count = medocs.incomplete.length;
+  const undo = medocs.fillMissing();
+  toastStore.add({
+    type: "success",
+    message: `${plural(count, "fiche complétée", "fiches complétées")}, tes textes n'ont pas changé`,
+    action: { label: "Annuler", handler: undo },
+  });
+}
 
 // ─── Symptômes ────────────────────────────────────────────────────────────
 
@@ -688,6 +703,10 @@ h1 {
   font: inherit;
   font-size: 0.85rem;
   cursor: pointer;
+}
+.catalog-fill-btn {
+  display: flex;
+  color: var(--color-accent);
 }
 .catalog-legend {
   display: flex;
