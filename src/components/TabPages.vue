@@ -29,8 +29,8 @@ import { useSettingsStore } from '../stores/settings'
 import { TABS, tabIndex, type TabName } from '../navigation'
 import { canScrollHorizontally, gestureAxis, shouldChangePage } from '../utils/swipe'
 
-// Les pages restent montées : la voisine est prête à suivre le doigt, et chacune garde ses filtres,
-// sa saisie et sa position de défilement.
+// Les pages restent montées : la voisine est prête à suivre le doigt, et chacune garde ses filtres
+// et sa saisie.
 const views: Record<TabName, Component> = {
   settings: SettingsView,
   catalogue: CatalogView,
@@ -68,9 +68,18 @@ function pageStyle(i: number) {
 let settleTimer: ReturnType<typeof setTimeout> | undefined
 /** Page sur laquelle le mouvement en cours va s'arrêter. */
 let landing: number | null = null
+/** Dernière page du menu affichée, y compris pendant une saisie ouverte par-dessus. */
+let lastTab = -1
+
+/** Une page du menu s'ouvre en haut. Au retour d'une saisie, celle qu'on avait quittée garde sa place.
+ *  À appeler avant qu'elle soit visible, pour qu'elle ne saute pas sous le doigt. */
+function openAtTop(i: number) {
+  if (i >= 0 && i !== lastTab) pages[i]?.firstElementChild?.scrollTo({ top: 0, behavior: 'instant' })
+}
 
 function rest(i: number) {
   clearTimeout(settleTimer)
+  if (i >= 0) lastTab = i
   landing = null
   motion.from = i
   motion.to = null
@@ -99,6 +108,7 @@ function noMotion(): boolean {
 
 async function slideTo(i: number) {
   finishNow()
+  openAtTop(i)
   mounted.add(i)
   if (i < 0 || motion.from < 0 || noMotion()) {
     rest(i)
@@ -186,6 +196,7 @@ function onMove(e: TouchEvent) {
     motion.offset = ratio * 0.15
     return
   }
+  if (motion.to !== neighbour) openAtTop(neighbour)
   mounted.add(neighbour)
   motion.dir = dir
   motion.to = neighbour
