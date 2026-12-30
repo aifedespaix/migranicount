@@ -1,18 +1,17 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import StatsView from '../views/StatsView.vue'
 import ListView from '../views/ListView.vue'
+import CatalogView from '../views/CatalogView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import ProfileView from '../views/ProfileView.vue'
 import ConfidentialiteView from '../views/ConfidentialiteView.vue'
 import MentionsLegalesView from '../views/MentionsLegalesView.vue'
-import { pb } from '../lib/pocketbase'
 import { applySeo } from '../composables/useHead'
 import type { SeoMeta } from '../composables/useHead'
 
 declare module 'vue-router' {
   interface RouteMeta {
     seo?: SeoMeta
-    requiresAuth?: boolean
   }
 }
 
@@ -64,6 +63,18 @@ export const router = createRouter({
       },
     },
     {
+      path: '/catalogue',
+      name: 'catalogue',
+      component: CatalogView,
+      meta: {
+        seo: {
+          title: 'Catalogue',
+          description: 'Gérez vos médicaments, symptômes et déclencheurs dans Migracount.',
+          robots: 'noindex, nofollow',
+        },
+      },
+    },
+    {
       path: '/settings',
       name: 'settings',
       component: SettingsView,
@@ -80,7 +91,6 @@ export const router = createRouter({
       name: 'profil',
       component: ProfileView,
       meta: {
-        requiresAuth: true,
         seo: {
           title: 'Mon profil',
           description: 'Gerez votre compte Migracount : informations personnelles, statistiques et suppression de compte.',
@@ -113,12 +123,6 @@ export const router = createRouter({
       },
     },
   ],
-})
-
-router.beforeEach((to) => {
-  if (to.meta.requiresAuth && !pb.authStore.record) {
-    return { name: 'stats' }
-  }
 })
 
 router.afterEach((to) => {

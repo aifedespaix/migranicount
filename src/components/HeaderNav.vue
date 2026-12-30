@@ -1,97 +1,78 @@
 <template>
   <header class="header-nav">
     <RouterLink :to="{ name: 'stats' }" class="header-brand">
-      <img src="/icons/favicon-32.png" alt="" class="brand-icon" aria-hidden="true" />
+      <img src="/icons/favicon-32.png" alt="" class="brand-icon" />
       <span class="brand-name">Migracount</span>
     </RouterLink>
 
-    <nav class="header-links">
-      <RouterLink :to="{ name: 'stats' }" class="nav-link">
-        <BarChart2 :size="16" />
-        Stats
-      </RouterLink>
-      <RouterLink :to="{ name: 'liste' }" class="nav-link">
-        <List :size="16" />
-        Liste
-      </RouterLink>
-    </nav>
+    <dl v-if="migraines.migraines.length" class="key-stats">
+      <div class="key-stat">
+        <dt>Dernière crise</dt>
+        <dd>{{ formatRelative(stats.lastDate!) }}</dd>
+      </div>
+      <div class="key-stat">
+        <dt>Jours de migraine<span class="key-window">, 30 jours</span></dt>
+        <dd>{{ stats.migraineDays }}</dd>
+      </div>
+      <div class="key-stat" :class="{ 'key-stat--watch': watchMeds }">
+        <dt>Jours avec médicament<span class="key-window">, 30 jours</span></dt>
+        <dd>
+          {{ stats.medicationDays }}
+          <span v-if="watchMeds" class="key-note">à surveiller</span>
+        </dd>
+      </div>
+    </dl>
 
     <div class="header-actions">
-      <AppTooltip content="Modifier le répertoire" placement="bottom">
-        <button
-          type="button"
-          :class="['icon-btn', { 'icon-btn--active': props.isCatalogOpen }]"
-          aria-label="Modifier le répertoire"
-          :aria-expanded="props.isCatalogOpen"
-          @click="$emit('catalog')"
-        >
-          <BookOpen :size="18" />
-        </button>
-      </AppTooltip>
       <SoftModeButton />
-      <AppTooltip content="Réglages" placement="bottom">
-        <button
-          type="button"
-          :class="['icon-btn', { 'icon-btn--active': isSettings }]"
-          aria-label="Réglages"
-          @click="router.push({ name: 'settings' })"
-        >
-          <SettingsIcon :size="18" />
-        </button>
-      </AppTooltip>
       <AppTooltip v-if="canInstall" content="Installer l'application" placement="bottom">
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label="Installer l'application"
-          @click="install"
-        >
+        <button type="button" class="icon-btn" aria-label="Installer l'application" @click="install">
           <Download :size="18" />
         </button>
       </AppTooltip>
-      <AuthButton />
-      <button class="add-btn" :class="{ 'add-btn--resume': props.hasDraft }" @click="$emit('add')">
-        {{ props.hasDraft ? '↩ Reprendre' : '+ Ajouter' }}
-      </button>
+      <LoginButton v-if="!authStore.isLoggedIn" />
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
-import { BookOpen, BarChart2, List, Settings as SettingsIcon, Download } from 'lucide-vue-next'
-import AuthButton from './AuthButton.vue'
+import { useNow } from '@vueuse/core'
+import { Download } from 'lucide-vue-next'
 import AppTooltip from './AppTooltip.vue'
+import LoginButton from './LoginButton.vue'
 import SoftModeButton from './SoftModeButton.vue'
 import { usePwaInstall } from '../composables/usePwaInstall'
+import { useAuthStore } from '../stores/auth'
+import { useMigrainesStore } from '../stores/migraines'
+import { formatRelative } from '../utils/date'
+import { keyStats, MEDICATION_WATCH_DAYS } from '../utils/keyStats'
 
-const props = defineProps<{ hasDraft?: boolean; isCatalogOpen?: boolean }>()
-defineEmits<{ add: []; catalog: [] }>()
-
-const router = useRouter()
-const route = useRoute()
-const isSettings = computed(() => route.name === 'settings')
+const authStore = useAuthStore()
+const migraines = useMigrainesStore()
 const { canInstall, install } = usePwaInstall()
+
+// L'appli peut rester ouverte plusieurs jours : la fenêtre de 30 jours suit la date.
+const now = useNow({ interval: 60_000 })
+const stats = computed(() => keyStats(migraines.migraines, now.value))
+const watchMeds = computed(() => stats.value.medicationDays >= MEDICATION_WATCH_DAYS)
 </script>
 
 <style scoped>
 .header-nav {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  width: 100%;
-  height: 3.5rem;
+  inset: 0 0 auto var(--side-nav-w);
+  z-index: 20;
+  height: var(--header-h);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 1rem;
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-muted);
-  z-index: 30;
+  gap: 1rem;
+  /* En position fixe, 100 % vaut la largeur de l'écran : on en retire le menu. */
+  padding-inline: max(1rem, calc((100% - var(--side-nav-w) - var(--page-width)) / 2));
   box-sizing: border-box;
-  gap: 0.75rem;
+  background: var(--color-surface);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-muted) 25%, transparent);
 }
 .header-brand {
   display: flex;
@@ -112,30 +93,49 @@ const { canInstall, install } = usePwaInstall()
   letter-spacing: -0.02em;
   color: var(--color-text);
 }
-.header-links {
+.key-stats {
   display: none;
-  align-items: center;
-  gap: 0.25rem;
+  gap: 1.75rem;
+  margin: 0;
+  min-width: 0;
+  text-align: left;
 }
-.nav-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.4rem 0.75rem;
-  border-radius: 0.4rem;
+.key-stat {
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+.key-stat dt {
+  font-size: 0.75rem;
   color: var(--color-muted);
-  text-decoration: none;
-  font-size: 0.9rem;
 }
-.nav-link.router-link-active {
-  color: var(--color-accent);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+.key-stat dd {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+.key-stat--watch dd::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--color-warning);
+}
+.key-note {
+  font-size: 0.75rem;
+  font-weight: 400;
 }
 .header-actions {
   display: flex;
   align-items: center;
   gap: 0.25rem;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 .icon-btn {
   background: none;
@@ -154,31 +154,13 @@ const { canInstall, install } = usePwaInstall()
   color: var(--color-text);
   background: color-mix(in srgb, var(--color-muted) 12%, transparent);
 }
-.icon-btn--active {
-  color: var(--color-accent);
-  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+@media (min-width: 768px) {
+  .header-nav { padding-inline: max(1.5rem, calc((100% - var(--side-nav-w) - var(--page-width)) / 2)); }
+  .key-stats { display: flex; }
+  .header-brand { display: none; }
 }
-.add-btn {
-  display: none;
-  background: var(--color-accent);
-  color: var(--color-accent-contrast);
-  border: none;
-  border-radius: 0.5rem;
-  padding: 0.5rem 1rem;
-  cursor: pointer;
-  font-size: 0.9rem;
-}
-.add-btn--resume {
-  background: var(--color-info);
-}
-/* Place pour quatre cibles de 44 px : le logo suffit à identifier l'app. */
-@media (max-width: 479px) {
-  .brand-name { display: none; }
-  .header-actions { gap: 0; }
-}
-@media (min-width: 1024px) {
-  .header-links { display: flex; }
-  .add-btn { display: inline-block; }
-  .header-nav { padding: 0 1.5rem; }
+@media (max-width: 1023px) {
+  .key-stats { gap: 1.25rem; }
+  .key-window { display: none; }
 }
 </style>

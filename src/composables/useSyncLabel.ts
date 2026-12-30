@@ -1,4 +1,5 @@
 import { computed } from 'vue'
+import { useAuthStore } from '../stores/auth'
 import { syncStatus } from '../lib/syncStatus'
 
 export type SyncTone = 'ok' | 'pending' | 'warning'
@@ -35,4 +36,11 @@ export function useSyncLabel() {
   )
 
   return { tone, label, lastSync }
+}
+
+/** Pastille du menu Profil : un compte est connecté, mais ses données ne partent pas. */
+export function useSyncAlert() {
+  const authStore = useAuthStore()
+  const { tone } = useSyncLabel()
+  return computed(() => authStore.isLoggedIn && tone.value === 'warning')
 }

@@ -238,7 +238,7 @@ function openDetail(chart: ChartType) {
   activeDetail.value = chart;
 }
 
-const crises = computed(() => withoutCopies(migraines.migraines));
+const crises = computed(() => withoutCopies(migraines.migraines, migraines.duplicates));
 const copies = computed(() => migraines.migraines.length - crises.value.length);
 
 function windowFor(r: StatsRange) {

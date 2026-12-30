@@ -1,6 +1,6 @@
 import type { Migraine } from '../types/migraine'
 import { formatDateFr, toISODate } from './date'
-import { findDuplicates } from './duplicates'
+import { findDuplicates, mergeCopies } from './duplicates'
 
 /** Période choisie en haut de la page de stats : elle s'applique à toute la page. */
 export type StatsRange = '30j' | '3m' | '12m'
@@ -53,15 +53,17 @@ export function inWindow(migraines: Migraine[], { start, end }: DateWindow): Mig
   return migraines.filter((m) => m.date >= start && m.date <= end)
 }
 
-/** Une entrée par crise : les copies d'une même crise ne doivent pas gonfler les statistiques. */
-export function withoutCopies(migraines: Migraine[]): Migraine[] {
-  const { mergeable, conflicting } = findDuplicates(migraines)
-  if (!mergeable.length && !conflicting.length) return migraines
-  const replaced = new Set([...mergeable.flatMap((g) => g.originals), ...conflicting.flat()])
-  const kept = [
-    ...mergeable.map((g) => g.merged),
-    ...conflicting.map((copies) => copies.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a))),
-  ]
+/**
+ * Une entrée par crise : les copies d'une même crise ne doivent pas gonfler les statistiques.
+ * `groups` vient du store, qui écarte les crises que l'utilisateur a déclarées différentes.
+ */
+export function withoutCopies(migraines: Migraine[], groups: Migraine[][] = findDuplicates(migraines)): Migraine[] {
+  if (!groups.length) return migraines
+  const replaced = new Set(groups.flat())
+  // Des copies qui se contredisent ne se fusionnent pas : la plus récente fait foi.
+  const kept = groups.map(
+    (copies) => mergeCopies(copies) ?? copies.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a)),
+  )
   return [...migraines.filter((m) => !replaced.has(m)), ...kept]
 }
 

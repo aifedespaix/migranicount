@@ -83,6 +83,10 @@ describe('withoutCopies', () => {
     expect(kept.map((m) => m.date).sort()).toEqual(['2026-12-10', '2026-12-11', '2026-12-12'])
     expect(kept.find((m) => m.date === '2026-12-11')!.intensite).toBe(9)
   })
+  it('compte séparément les crises déclarées différentes', () => {
+    const list = [crise('2026-12-10'), crise('2026-12-10', { heureDebut: '08:30' })]
+    expect(withoutCopies(list, [])).toHaveLength(2)
+  })
 })
 
 describe('countMedicationDays', () => {

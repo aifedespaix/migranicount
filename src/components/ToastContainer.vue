@@ -104,7 +104,8 @@ onUnmounted(() => {
 <style scoped>
 .toast-container {
   position: fixed;
-  bottom: calc(5rem + env(safe-area-inset-bottom));
+  /* Au-dessus du bouton « + », qui reste utilisable. */
+  bottom: calc(var(--bottom-nav-h) + 5.25rem);
   left: 50%;
   transform: translateX(-50%);
   z-index: 100;
@@ -184,7 +185,9 @@ onUnmounted(() => {
 .toast-leave-active { transition: transform 0.18s ease, opacity 0.18s ease; }
 .toast-enter-from   { transform: translateY(-1rem); opacity: 0; }
 .toast-leave-to     { transform: translateY(-0.5rem); opacity: 0; }
-@media (min-width: 1024px) {
-  .toast-container { left: auto; right: 1.5rem; transform: none; }
+/* Pendant une saisie, il n'y a ni barre ni bouton « + » : juste au-dessus des actions. */
+body:has([aria-modal='true']) .toast-container { bottom: calc(5rem + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) {
+  .toast-container { left: auto; right: 1.5rem; bottom: 5rem; transform: none; }
 }
 </style>

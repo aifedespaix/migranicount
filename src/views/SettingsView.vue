@@ -2,6 +2,7 @@
   <div class="settings-view">
     <h1>Réglages</h1>
 
+    <div class="settings-grid">
     <section>
       <h2>Apparence</h2>
 
@@ -125,6 +126,7 @@
       </div>
       <p class="version-line">La mise à jour ne touche pas à tes migraines. Ne vide pas les données du site : tu perdrais celles qui ne sont pas synchronisées.</p>
     </section>
+    </div>
 
     <ConfirmDialog
       v-if="pending"
@@ -222,7 +224,6 @@ function confirmImport() {
   height: 100%;
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 1.25rem max(1.5rem, calc(50% - 16rem));
   text-align: left;
 }
 h1 {
@@ -237,6 +238,20 @@ h1 {
 }
 section {
   margin-bottom: 2rem;
+}
+@media (min-width: 768px) {
+  .settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+    gap: 1rem;
+    align-items: start;
+  }
+  section {
+    margin: 0;
+    padding: 1.25rem;
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+  }
 }
 .import-error {
   font-size: 0.88rem;
@@ -317,16 +332,5 @@ section {
 }
 .field-hint a {
   color: var(--color-accent);
-}
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 </style>

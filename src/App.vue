@@ -1,21 +1,21 @@
 <template>
-  <HeaderNav @add="openForm" :has-draft="hasDraft" :is-catalog-open="catalogOpen" @catalog="toggleCatalog" />
+  <SideNav :has-draft="hasDraft" @add="openForm" />
+  <HeaderNav />
   <main class="app-main">
     <UpdateBanner />
     <SyncBanner />
     <OngoingMigraineBanner @edit="editId = $event" />
-    <div class="app-view" ref="mainRef">
-      <RouterView v-slot="{ Component }">
-        <Transition :name="pageTransition">
-          <component :is="Component" :key="$route.name" />
-        </Transition>
-      </RouterView>
+    <div class="app-view">
+      <TabPages ref="pagesRef" />
+      <div v-if="!isTab" class="legal-page">
+        <RouterView />
+      </div>
     </div>
   </main>
-  <BottomNav @add="openForm" :has-draft="hasDraft" />
+  <AddFab :has-draft="hasDraft" @add="openForm" />
+  <BottomNav @reselect="pagesRef?.scrollToTop()" />
   <MigraineFormModal v-if="formOpen" @close="onFormClose" />
   <MigraineFormModal v-if="editId" :edit-id="editId" @close="editId = null" />
-  <CatalogModal v-if="catalogOpen" @close="catalogOpen = false" />
   <ConfirmDialog
     v-if="showDraftDialog"
     title="Reprendre ta saisie ?"
@@ -32,16 +32,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { useSwipe } from '@vueuse/core'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
+import AddFab from './components/AddFab.vue'
 import HeaderNav from './components/HeaderNav.vue'
 import BottomNav from './components/BottomNav.vue'
 import MigraineFormModal from './components/MigraineForm/MigraineFormModal.vue'
 import UpdateBanner from './components/UpdateBanner.vue'
 import SyncBanner from './components/SyncBanner.vue'
 import OngoingMigraineBanner from './components/OngoingMigraineBanner.vue'
-import CatalogModal from './components/CatalogModal.vue'
+import SideNav from './components/SideNav.vue'
+import TabPages from './components/TabPages.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import ToastContainer from './components/ToastContainer.vue'
 import AnalyticsNotice from './components/AnalyticsNotice.vue'
@@ -50,6 +51,7 @@ import { useAnalytics } from './composables/useAnalytics'
 import { hasSavedDraft, clearDraft } from './components/MigraineForm/draft'
 import { syncStatus } from './lib/syncStatus'
 import { useSync } from './composables/useSync'
+import { tabIndex } from './navigation'
 
 useSettingsStore()
 useAnalytics()
@@ -86,16 +88,13 @@ onUnmounted(() => {
   window.removeEventListener('online', syncIfVisible)
 })
 
-const router = useRouter()
+const route = useRoute()
+const isTab = computed(() => route.name === undefined || tabIndex(route.name) >= 0)
+const pagesRef = ref<InstanceType<typeof TabPages> | null>(null)
 const formOpen = ref(false)
-const catalogOpen = ref(false)
 const editId = ref<string | null>(null)
 const showDraftDialog = ref(false)
 const hasDraft = ref(hasSavedDraft())
-const mainRef = ref<HTMLElement | null>(null)
-const pageTransition = ref<'slide-next' | 'slide-prev'>('slide-next')
-
-const routeOrder: Record<string, number> = { stats: 0, liste: 1 }
 
 function openForm() {
   if (hasDraft.value) {
@@ -117,35 +116,16 @@ function startFresh() {
   formOpen.value = true
 }
 
-function toggleCatalog() {
-  catalogOpen.value = !catalogOpen.value
-}
-
 function onFormClose() {
   formOpen.value = false
   hasDraft.value = hasSavedDraft()
 }
-
-useSwipe(mainRef, {
-  onSwipeEnd(_event, direction) {
-    if (formOpen.value || catalogOpen.value || editId.value) return
-    const currentOrder = routeOrder[router.currentRoute.value.name as string]
-    if (currentOrder === undefined) return
-    if (direction === 'left' && currentOrder < 1) {
-      pageTransition.value = 'slide-next'
-      router.push({ name: 'liste' })
-    } else if (direction === 'right' && currentOrder > 0) {
-      pageTransition.value = 'slide-prev'
-      router.push({ name: 'stats' })
-    }
-  },
-})
 </script>
 
 <style scoped>
 .app-main {
-  margin-top: 3.5rem;
-  height: calc(100dvh - 3.5rem);
+  margin: var(--header-h) 0 0 var(--side-nav-w);
+  height: calc(100dvh - var(--header-h) - var(--bottom-nav-h));
   display: flex;
   flex-direction: column;
 }
@@ -155,39 +135,9 @@ useSwipe(mainRef, {
   overflow: hidden;
   position: relative;
 }
-@media (max-width: 1023px) {
-  .app-main {
-    height: calc(100dvh - 3.5rem - 3.5rem);
-  }
-}
-</style>
-
-<style>
-.slide-next-enter-active,
-.slide-next-leave-active,
-.slide-prev-enter-active,
-.slide-prev-leave-active {
-  transition: transform 0.28s ease, opacity 0.28s ease;
+.legal-page {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-}
-.slide-next-enter-from {
-  transform: translateX(100%);
-  opacity: 0;
-}
-.slide-next-leave-to {
-  transform: translateX(-100%);
-  opacity: 0;
-}
-.slide-prev-enter-from {
-  transform: translateX(-100%);
-  opacity: 0;
-}
-.slide-prev-leave-to {
-  transform: translateX(100%);
-  opacity: 0;
+  inset: 0;
+  background: var(--color-bg);
 }
 </style>
