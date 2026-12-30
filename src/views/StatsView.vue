@@ -1,118 +1,137 @@
 <template>
   <div class="stats-view">
-    <div v-if="migraines.migraines.length === 0" class="empty-state">
-      <h1>{{ homeIntro.title }}</h1>
+    <h1 class="sr-only">Statistiques</h1>
+
+    <div v-if="crises.length === 0" class="empty-state">
+      <h2>{{ homeIntro.title }}</h2>
       <p>{{ homeIntro.paragraph }}</p>
-      <button class="cta-btn" @click="emptyStateFormOpen = true">
+      <button type="button" class="cta-btn" @click="emptyStateFormOpen = true">
         Noter une crise
       </button>
     </div>
 
+    <!-- La page reste montée d'un jour à l'autre : la clé la recalcule quand la date change. -->
     <template v-else>
-      <div class="summary-cards">
-        <div class="card">
-          <strong>Dernière crise</strong>
-          <span>{{
-            lastMigraine ? formatRelative(lastMigraine.date) : "aucune"
-          }}</span>
-        </div>
-        <div class="card">
-          <strong>Durée moyenne</strong>
-          <span>{{ avgDur.avgMin > 0 ? formatDuration(avgDur.avgMin) : "–" }}</span>
-        </div>
-        <div class="card">
-          <strong>Ce mois-ci</strong>
-          <span>{{ plural(thisMonthCount, "crise") }}</span>
-        </div>
+      <div class="range" role="radiogroup" aria-label="Période affichée">
+        <label v-for="r in ranges" :key="r.value" :class="{ active: range === r.value }">
+          <input v-model="range" type="radio" name="stats-range" :value="r.value" />
+          {{ r.label }}
+        </label>
       </div>
 
-      <div class="period-selector">
-        <button
-          v-for="p in ['day', 'week', 'month'] as const"
-          :key="p"
-          type="button"
-          :class="['period-btn', { active: period === p }]"
-          @click="period = p"
-        >
-          {{ periodLabels[p] }}
-        </button>
-      </div>
+      <div :key="today" class="stats-grid">
+        <MigraineDaysCard
+          class="card card--hero"
+          :migraines="crises"
+          :range="range"
+          @detail="openDetail('frequency')"
+        />
 
-      <button class="chart-card" @click="openDetail('frequency')">
-        <h2>Fréquence des crises</h2>
-        <div class="chart-wrap">
-          <FrequencyChart
-            :migraines="migraines.migraines"
-            :period="period"
-            :treatments="activeTreatments"
+        <dl class="card key-figures" :class="{ tall: !usesMedication }">
+          <div>
+            <dt>Dernière crise</dt>
+            <dd>{{ formatRelative(lastDate) }}</dd>
+          </div>
+          <div>
+            <dt>Intensité moyenne</dt>
+            <dd>{{ shown.length ? `${formatDecimal(averageIntensity(shown))}/10` : "–" }}</dd>
+          </div>
+          <div>
+            <dt>Durée moyenne</dt>
+            <dd>{{ avgDuration > 0 ? formatDuration(avgDuration) : "–" }}</dd>
+          </div>
+        </dl>
+
+        <MedicationMeter
+          v-if="usesMedication"
+          class="card card--meter"
+          :days="medicationDays"
+          @detail="openDetail('medication')"
+        />
+
+        <section v-if="!shown.length" class="card card--wide">
+          <h2>Aucune crise sur cette période</h2>
+          <p class="hint">
+            Choisis une période plus longue pour retrouver tes déclencheurs, tes
+            médicaments et tes habitudes.
+          </p>
+        </section>
+
+        <template v-else>
+          <RankBars
+            class="card"
+            title="Ce qui stoppe tes crises"
+            :items="medocItems"
+            :note="delayNote"
+            detail-label="Voir tous les médicaments"
+            empty-text="Indique les médicaments pris pendant une crise pour comparer leur effet ici."
+            @detail="openDetail('medoc-efficacy')"
           />
-        </div>
-      </button>
-      <TreatmentLegend
-        v-if="allTreatments.length"
-        :entries="allTreatments"
-        :selected="selectedTreatments"
-        @update:selected="selectedTreatments = $event"
-      />
+          <RankBars
+            class="card"
+            title="Déclencheurs les plus notés"
+            :items="triggerItems"
+            detail-label="Voir tous les déclencheurs"
+            empty-text="Note tes déclencheurs en ajoutant une crise : ceux qui reviennent apparaîtront ici."
+            @detail="openDetail('triggers')"
+          />
+          <MomentCard class="card" :migraines="shown" />
+        </template>
 
-      <button class="chart-card heatmap-card" @click="openDetail('heatmap')">
-        <h2>Calendrier des crises</h2>
-        <CalendarHeatmap :migraines="migraines.migraines" />
-      </button>
+        <section v-if="treatment" class="card">
+          <h2>Traitement de fond</h2>
+          <p class="treatment-name">{{ treatment.medoc }}</p>
+          <dl v-if="treatment.reductionPct.freq !== null" class="treatment">
+            <div>
+              <dt>Avec</dt>
+              <dd>{{ formatDecimal(treatment.inPeriod.avgFreqPerMonth) }}</dd>
+            </div>
+            <div>
+              <dt>Sans</dt>
+              <dd>{{ formatDecimal(treatment.outPeriod.avgFreqPerMonth) }}</dd>
+            </div>
+          </dl>
+          <p class="hint">
+            {{
+              treatment.reductionPct.freq !== null
+                ? "Crises par mois, sur tout ton historique."
+                : "Pas encore assez de données pour comparer avec et sans."
+            }}
+          </p>
+          <button type="button" class="link-btn" @click="traitementEfficaciteOpen = true">
+            Comparer durée et intensité
+            <ChevronRight :size="16" aria-hidden="true" />
+          </button>
+        </section>
 
-      <div class="stats-buttons">
-        <StatsButton
-          title="Intensité"
-          :facts="intensityFacts"
-          @click="openDetail('intensity')"
-        />
-        <StatsButton
-          title="Répartition des intensités"
-          :facts="distributionFacts"
-          @click="openDetail('intensity-distribution')"
-        />
-        <StatsButton
-          title="Efficacité des médicaments"
-          :facts="efficacyFacts"
-          @click="openDetail('medoc-efficacy')"
-        />
-        <StatsButton
-          title="Durée des crises"
-          :facts="durationFacts"
-          @click="openDetail('duration')"
-        />
-        <StatsButton
-          title="Déclencheurs"
-          :facts="triggerFacts"
-          @click="openDetail('triggers')"
-        />
-        <StatsButton
-          title="Symptômes"
-          :facts="symptomFacts"
-          @click="openDetail('symptoms')"
-        />
-        <StatsButton
-          title="Zones touchées"
-          :facts="zoneFacts"
-          @click="openDetail('zones')"
-        />
-        <StatsButton
-          title="Moments et jours"
-          :facts="timePatternFacts"
-          @click="openDetail('time-patterns')"
-        />
-        <StatsButton
-          title="Jours avec médicament"
-          :facts="medicationFacts"
-          @click="openDetail('medication')"
-        />
-        <StatsButton
-          v-if="hasTraitementData"
-          title="Traitement de fond"
-          :facts="traitementFacts"
-          @click="traitementEfficaciteOpen = true"
-        />
+        <section class="card card--calendar" :class="calendarFill">
+          <h2>Calendrier</h2>
+          <CalendarHeatmap :migraines="crises" fit />
+          <button type="button" class="link-btn" @click="openDetail('heatmap')">
+            Voir toute l'année
+            <ChevronRight :size="16" aria-hidden="true" />
+          </button>
+        </section>
+
+        <section v-if="shown.length" class="card card--wide">
+          <h2>En savoir plus</h2>
+          <ul class="more">
+            <li v-for="d in details" :key="d.chart">
+              <button type="button" @click="openDetail(d.chart)">
+                <span class="more-title">{{ d.title }}</span>
+                <span class="more-fact">{{ d.fact }}</span>
+                <ChevronRight :size="16" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+        </section>
       </div>
+
+      <p v-if="copies > 0" class="copies">
+        {{ plural(copies, "crise") }} en double
+        {{ copies > 1 ? "ne sont pas comptées" : "n'est pas comptée" }} ici.
+        <RouterLink :to="{ name: 'liste' }">Les gérer dans la liste</RouterLink>
+      </p>
     </template>
 
     <Footer />
@@ -120,8 +139,8 @@
     <ChartDetailModal
       v-if="activeDetail"
       :chart="activeDetail"
-      :migraines="migraines.migraines"
-      :initial-period="period"
+      :migraines="followsRange.has(activeDetail) ? shown : crises"
+      :range-label="followsRange.has(activeDetail) ? rangeLabel : undefined"
       :treatments="allTreatments"
       :selected-treatments="selectedTreatments"
       @close="activeDetail = null"
@@ -130,7 +149,7 @@
 
     <TraitementEfficaciteModal
       v-if="traitementEfficaciteOpen"
-      :migraines="migraines.migraines"
+      :migraines="crises"
       :medocs="medocsFavoris.favoris"
       @close="traitementEfficaciteOpen = false"
     />
@@ -140,137 +159,141 @@
 </template>
 
 <script setup lang="ts">
+import { useNow } from "@vueuse/core";
+import { ChevronRight } from "lucide-vue-next";
 import { computed, ref, watch } from "vue";
 import CalendarHeatmap from "../components/charts/CalendarHeatmap.vue";
 import ChartDetailModal from "../components/charts/ChartDetailModal.vue";
-import FrequencyChart from "../components/charts/FrequencyChart.vue";
-import StatsButton from "../components/charts/StatsButton.vue";
-import TreatmentLegend from "../components/charts/TreatmentLegend.vue";
 import Footer from "../components/Footer.vue";
 import MigraineFormModal from "../components/MigraineForm/MigraineFormModal.vue";
+import MedicationMeter from "../components/stats/MedicationMeter.vue";
+import MigraineDaysCard from "../components/stats/MigraineDaysCard.vue";
+import MomentCard from "../components/stats/MomentCard.vue";
+import RankBars from "../components/stats/RankBars.vue";
 import TraitementEfficaciteModal from "../components/TraitementEfficaciteModal.vue";
 import { homeIntro } from "../content/home.mjs";
 import { useMedocsFavorisStore } from "../stores/medocsFavoris";
 import { useMigrainesStore } from "../stores/migraines";
-import { formatDuration, formatRelative, todayISO } from "../utils/date";
+import { formatDuration, formatRelative, toISODate } from "../utils/date";
 import {
+  abortionRateByDelay,
+  averageDurationMinutes,
+  averageIntensity,
   buildPerTreatmentTimelines,
-  defaultPeriod,
   durationStats,
   efficacyRanking,
-  intensityDistribution,
   intensityStats,
-  medicationDaysPerMonth,
-  startHourDistribution,
   symptomFrequency,
   treatmentEfficacyAnalysis,
   triggerFrequency,
-  weekdayDistribution,
   zoneDistribution,
-  type Period,
   type Zone,
 } from "../utils/stats";
+import {
+  countMedicationDays,
+  formatDecimal,
+  inWindow,
+  rangeWindows,
+  withoutCopies,
+  type StatsRange,
+} from "../utils/statsOverview";
 import { plural } from "../utils/text";
 import { colorForIndex, type TreatmentEntry } from "../utils/treatmentColors";
 
-type ChartType =
-  | "frequency"
-  | "intensity"
-  | "intensity-distribution"
-  | "medoc-efficacy"
-  | "duration"
-  | "heatmap"
-  | "triggers"
-  | "symptoms"
-  | "zones"
-  | "time-patterns"
-  | "medication";
+type ChartType = InstanceType<typeof ChartDetailModal>["$props"]["chart"];
+
+const MIN_CRISES_FOR_DELAY = 5;
 
 const migraines = useMigrainesStore();
 const medocsFavoris = useMedocsFavorisStore();
-const period = ref<Period>(defaultPeriod(migraines.migraines));
+const range = ref<StatsRange>("30j");
 const activeDetail = ref<ChartType | null>(null);
 const emptyStateFormOpen = ref(false);
 const traitementEfficaciteOpen = ref(false);
 
-const periodLabels: Record<Period, string> = {
-  day: "Jour",
-  week: "Semaine",
-  month: "Mois",
-};
+const now = useNow({ interval: 60_000 });
+const today = computed(() => toISODate(now.value));
+
+const ranges: { value: StatsRange; label: string }[] = [
+  { value: "30j", label: "30 jours" },
+  { value: "3m", label: "3 mois" },
+  { value: "12m", label: "12 mois" },
+];
+const rangeLabel = computed(
+  () => `Sur ${ranges.find((r) => r.value === range.value)!.label}`,
+);
+
+/** Détails limités à la période choisie ; les autres sont des évolutions dans le temps. */
+const followsRange = new Set<ChartType>([
+  "intensity-distribution",
+  "medoc-efficacy",
+  "duration",
+  "triggers",
+  "symptoms",
+  "zones",
+  "time-patterns",
+]);
 
 function openDetail(chart: ChartType) {
   activeDetail.value = chart;
 }
 
-const lastMigraine = computed(
-  () => [...migraines.migraines].sort((a, b) => (a.date < b.date ? 1 : -1))[0],
+const crises = computed(() => withoutCopies(migraines.migraines));
+const copies = computed(() => migraines.migraines.length - crises.value.length);
+
+function windowFor(r: StatsRange) {
+  return rangeWindows(r, new Date(today.value + "T00:00:00")).current;
+}
+const shown = computed(() => inWindow(crises.value, windowFor(range.value)));
+
+const lastDate = computed(() =>
+  crises.value.reduce((max, m) => (m.date > max ? m.date : max), ""),
+);
+const avgDuration = computed(() => averageDurationMinutes(shown.value));
+
+const usesMedication = computed(() => crises.value.some((m) => m.medocs.length));
+// Toujours sur 30 jours : les repères de prises sont mensuels, quelle que soit la période affichée.
+const medicationDays = computed(() =>
+  countMedicationDays(inWindow(crises.value, windowFor("30j"))),
 );
 
-const thisMonthCount = computed(
-  () =>
-    migraines.migraines.filter(
-      (m) => m.date.slice(0, 7) === todayISO().slice(0, 7),
-    ).length,
+const medocItems = computed(() =>
+  efficacyRanking(shown.value)
+    .slice(0, 3)
+    .map((m) => ({
+      label: m.nom,
+      pct: m.pctAvortee,
+      note: `${plural(m.avortee, "crise")} sur ${m.total}, probables comprises`,
+    })),
 );
 
-const iStats = computed(() => intensityStats(migraines.migraines));
-const avgDur = computed(() => durationStats(migraines.migraines));
-
-const intensityFacts = computed(() => [
-  { value: `${iStats.value.avg}/10`, label: "moyenne" },
-  { value: `${iStats.value.max}/10`, label: "max" },
-  { value: String(iStats.value.severeCount), label: "crises sévères (≥7)" },
-]);
-
-const distributionFacts = computed(() => {
-  const dist = intensityDistribution(migraines.migraines);
-  const dominant = dist.reduce((max, d) => (d.count > max.count ? d : max), {
-    level: 0,
-    count: 0,
-  });
-  return [
-    {
-      value: dominant.level ? `${dominant.level}/10` : "-",
-      label: "intensité dominante",
-    },
-    { value: String(iStats.value.severeCount), label: "crises sévères (≥7)" },
-  ];
+const delayNote = computed(() => {
+  const [early, ...later] = abortionRateByDelay(shown.value);
+  const late = later.reduce(
+    (sum, b) => ({ total: sum.total + b.total, avortee: sum.avortee + b.avortee }),
+    { total: 0, avortee: 0 },
+  );
+  if (early.total < MIN_CRISES_FOR_DELAY || late.total < MIN_CRISES_FOR_DELAY) return undefined;
+  const latePct = Math.round((late.avortee / late.total) * 100);
+  return `Prise dans les 30 premières minutes : ${early.pct} % de crises stoppées, contre ${latePct} % plus tard.`;
 });
 
-const efficacyFacts = computed(() => {
-  const best = efficacyRanking(migraines.migraines)[0];
-  return [
-    { value: best ? best.nom : "-", label: "plus efficace" },
-    { value: best ? `${best.pctAvortee}%` : "-", label: "crises stoppées net, probables comprises" },
-  ];
-});
+const triggerItems = computed(() =>
+  triggerFrequency(shown.value)
+    .slice(0, 4)
+    .map((t) => ({
+      label: t.tag,
+      pct: Math.round((t.count / shown.value.length) * 100),
+      note: `${plural(t.count, "crise")} sur ${shown.value.length}`,
+    })),
+);
 
-const durationFacts = computed(() => [
-  {
-    value: avgDur.value.avgMin > 0 ? formatDuration(avgDur.value.avgMin) : "-",
-    label: "moyenne",
-  },
-  {
-    value: avgDur.value.maxMin > 0 ? formatDuration(avgDur.value.maxMin) : "-",
-    label: "max",
-  },
-]);
-
-const triggerFacts = computed(() => {
-  const top = triggerFrequency(migraines.migraines)[0];
-  return [
-    { value: top ? top.tag : "-", label: "plus fréquent" },
-    { value: top ? String(top.count) : "-", label: top && top.count > 1 ? "crises" : "crise" },
-  ];
-});
-
-const symptomFacts = computed(() => {
-  const top = symptomFrequency(migraines.migraines)[0];
-  return [
-    { value: top ? top.tag : "-", label: "plus fréquent" },
-    { value: top ? String(top.count) : "-", label: top && top.count > 1 ? "crises" : "crise" },
-  ];
+const treatment = computed(() => {
+  const results = treatmentEfficacyAnalysis(crises.value, medocsFavoris.favoris);
+  // Le traitement suivi actuellement d'abord, sinon le plus récent.
+  const lastEnd = (r: (typeof results)[number]) =>
+    r.periods.reduce((max, p) => ((p.endDate ?? "9999") > max ? (p.endDate ?? "9999") : max), "");
+  return [...results].sort((a, b) => lastEnd(b).localeCompare(lastEnd(a)))[0] ?? null;
 });
 
 const zoneLabels: Record<Zone, string> = {
@@ -280,45 +303,26 @@ const zoneLabels: Record<Zone, string> = {
   nuque: "Nuque",
 };
 
-const zoneFacts = computed(() => {
-  const withData = zoneDistribution(migraines.migraines).filter(
-    (z) => z.count > 0,
-  );
-  if (!withData.length) return [{ value: "-", label: "zone dominante" }];
-  const top = withData.reduce((max, z) => (z.count > max.count ? z : max));
+const details = computed<{ chart: ChartType; title: string; fact: string }[]>(() => {
+  const intensity = intensityStats(shown.value);
+  const longest = durationStats(shown.value).maxMin;
+  const symptom = symptomFrequency(shown.value)[0];
+  const zone = zoneDistribution(shown.value).reduce((max, z) => (z.count > max.count ? z : max));
   return [
-    { value: zoneLabels[top.zone], label: "zone dominante" },
-    { value: String(top.count), label: top.count > 1 ? "crises" : "crise" },
+    { chart: "symptoms", title: "Symptômes", fact: symptom ? `surtout ${symptom.tag.toLowerCase()}` : "aucun noté" },
+    { chart: "zones", title: "Zones touchées", fact: zone.count ? `surtout ${zoneLabels[zone.zone].toLowerCase()}` : "aucune notée" },
+    { chart: "duration", title: "Durée", fact: longest > 0 ? `jusqu'à ${formatDuration(longest)}` : "aucune fin notée" },
+    { chart: "intensity-distribution", title: "Niveaux d'intensité", fact: `${plural(intensity.severeCount, "crise")} à 7 ou plus` },
+    { chart: "intensity", title: "Évolution de l'intensité", fact: "au fil des mois" },
+    { chart: "time-patterns", title: "Heures et jours", fact: "en graphiques" },
   ];
 });
 
-const timePatternFacts = computed(() => {
-  const hours = startHourDistribution(migraines.migraines);
-  const topHour = hours.reduce((max, b) => (b.count > max.count ? b : max));
-  const days = weekdayDistribution(migraines.migraines);
-  const topDay = days.reduce((max, b) => (b.count > max.count ? b : max));
-  return [
-    {
-      value: topHour.count > 0 ? topHour.label.split(" ")[0] : "-",
-      label: "moment le plus fréquent",
-    },
-    {
-      value: topDay.count > 0 ? topDay.label : "-",
-      label: "jour le plus fréquent",
-    },
-  ];
-});
-
-const medicationFacts = computed(() => {
-  const months = medicationDaysPerMonth(migraines.migraines);
-  const current = months[months.length - 1];
-  const facts = [
-    { value: String(current?.days ?? 0), label: (current?.days ?? 0) > 1 ? "jours ce mois-ci" : "jour ce mois-ci" },
-  ];
-  if ((current?.days ?? 0) >= 8) {
-    facts.push({ value: "⚠", label: "seuil de vigilance atteint" });
-  }
-  return facts;
+/** Le calendrier termine la grille : il s'élargit quand sa rangée serait incomplète. */
+const calendarFill = computed(() => {
+  const before =
+    (shown.value.length ? 3 : 0) + (usesMedication.value ? 1 : 0) + (treatment.value ? 1 : 0);
+  return { "fill-two": before % 2 === 0, "fill-three": !treatment.value };
 });
 
 const allTreatments = computed<TreatmentEntry[]>(() =>
@@ -337,41 +341,6 @@ watch(
   },
   { immediate: true },
 );
-
-const activeTreatments = computed(() =>
-  allTreatments.value.filter((e) => selectedTreatments.value.includes(e.name)),
-);
-
-const hasTraitementData = computed(() =>
-  medocsFavoris.longTermMeds.some((m) => m.treatmentPeriods?.length),
-);
-
-const traitementFacts = computed(() => {
-  const results = treatmentEfficacyAnalysis(
-    migraines.migraines,
-    medocsFavoris.favoris,
-  );
-  const withData = results.filter((r) => r.reductionPct.freq !== null);
-  if (!withData.length) {
-    return [
-      {
-        value: String(medocsFavoris.longTermMeds.length),
-        label: medocsFavoris.longTermMeds.length > 1 ? "traitements suivis" : "traitement suivi",
-      },
-    ];
-  }
-  const best = [...withData].sort(
-    (a, b) => (a.reductionPct.freq ?? 0) - (b.reductionPct.freq ?? 0),
-  )[0];
-  return [
-    { value: best.medoc, label: "meilleure efficacité" },
-    {
-      value: `${Math.abs(best.reductionPct.freq!)}%`,
-      label:
-        best.reductionPct.freq! < 0 ? "réduction fréquence" : "augmentation",
-    },
-  ];
-});
 </script>
 
 <style scoped>
@@ -379,10 +348,13 @@ const traitementFacts = computed(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 1rem 1.5rem;
+  padding: 0.75rem 1rem 1rem;
   box-sizing: border-box;
-  gap: 1rem;
+  gap: 0.75rem;
   overflow-y: auto;
+  text-align: left;
+  /* Les mises en page suivent la largeur réelle de la page, pas celle de l'écran. */
+  container: stats / inline-size;
 }
 .empty-state {
   flex: 1;
@@ -396,101 +368,279 @@ const traitementFacts = computed(() => {
   margin: 0 auto;
 }
 .cta-btn {
+  min-height: 2.75rem;
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   border: none;
   border-radius: 0.5rem;
   padding: 0.75rem 1.5rem;
-  font-size: 1rem;
+  font: inherit;
   cursor: pointer;
 }
-.summary-cards {
-  display: flex;
-  gap: 0.5rem;
+
+.range {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   flex-shrink: 0;
+  display: flex;
+  padding: 0.2rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--color-muted) 16%, var(--color-bg));
+}
+.range label {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  border-radius: 0.6rem;
+  font-size: 0.9rem;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.range label.active {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+}
+.range label:focus-within:has(:focus-visible) {
+  outline: 2px solid var(--color-accent);
+}
+.range input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stats-grid {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
 }
 .card {
-  flex: 1;
   min-width: 0;
   background: var(--color-surface);
-  border-radius: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
+  border-radius: 0.75rem;
+  padding: 1rem;
+  box-sizing: border-box;
 }
-.card strong {
-  flex: 1;
-  font-size: 0.75rem;
-  color: var(--color-muted);
+.card--hero {
+  padding: 1.25rem 1rem 0.75rem;
 }
-.card span {
-  font-size: 0.875rem;
+.card :deep(h2:not(.days-title)) {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
 }
-.period-selector {
-  display: flex;
-  gap: 0.5rem;
-  flex-shrink: 0;
-}
-.period-btn {
+.card :deep(.link-btn) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  align-self: flex-start;
   min-height: 2.75rem;
-  padding: 0.35rem 1rem;
-  border-radius: 1.5rem;
-  border: 1px solid var(--color-muted);
+  margin-bottom: -0.5rem;
+  padding: 0;
+  border: none;
   background: none;
-  color: var(--color-muted);
+  color: var(--color-text);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.88rem;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  text-underline-offset: 0.25em;
   cursor: pointer;
 }
-.period-btn.active {
-  background: var(--color-accent);
-  color: var(--color-accent-contrast);
-  border-color: var(--color-accent);
+.card :deep(.link-btn svg) {
+  color: var(--color-accent);
 }
-.chart-card {
-  background: var(--color-surface);
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-  padding: 0.75rem;
+.card :deep(.link-btn:hover) {
+  text-decoration-color: var(--color-accent);
+}
+.hint {
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.stats-view :deep(.sr-only) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.key-figures {
+  display: flex;
+  margin: 0;
+  padding-inline: 0;
+}
+.key-figures > div {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  transition:
-    border-color 0.15s ease,
-    transform 0.15s ease;
-  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 0 0.75rem;
 }
-.chart-card:hover {
-  border-color: var(--color-accent);
-  transform: translateY(-2px);
+.key-figures > div + div {
+  border-left: 1px solid color-mix(in srgb, var(--color-muted) 25%, transparent);
 }
-.chart-card h2 {
-  margin: 0 0 0.5rem;
+.key-figures dt {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--color-muted);
+}
+.key-figures dd {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.treatment-name {
   font-size: 0.95rem;
+  overflow-wrap: anywhere;
 }
-.chart-wrap {
-  height: 180px;
-  position: relative;
+.treatment {
+  display: flex;
+  gap: 2rem;
+  margin: 0.5rem 0;
 }
-.stats-buttons {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.5rem;
+.treatment dt {
+  font-size: 0.8rem;
+  color: var(--color-muted);
 }
-@media (min-width: 1024px) {
-  .stats-buttons {
-    grid-template-columns: 1fr 1fr;
+.treatment dd {
+  margin: 0;
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.more {
+  margin: 0 0 -0.5rem;
+}
+.more li + li {
+  border-top: 1px solid color-mix(in srgb, var(--color-muted) 20%, transparent);
+}
+.more button {
+  width: 100%;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+.more-title {
+  flex: 1;
+}
+.more-fact {
+  font-size: 0.8rem;
+  color: var(--color-muted);
+  text-align: right;
+}
+.more svg {
+  flex-shrink: 0;
+  color: var(--color-accent);
+}
+.more button:hover .more-title {
+  text-decoration: underline;
+}
+
+.copies {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+.copies a {
+  color: var(--color-text);
+}
+
+:is(.cta-btn, .more button, .card :deep(.link-btn)):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@container stats (min-width: 620px) {
+  .range {
+    align-self: flex-start;
+    width: 22rem;
   }
-  .heatmap-card :deep(.heatmap-scroll) {
-    text-align: center;
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: dense;
+  }
+  .card--hero,
+  .card--wide,
+  .key-figures,
+  .card--calendar.fill-two {
+    grid-column: 1 / -1;
+  }
+  .more {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2rem;
+  }
+  .more li:nth-child(2) {
+    border-top: none;
+  }
+}
+@container stats (min-width: 900px) {
+  .stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .card {
+    padding: 1.25rem;
+  }
+  .card--hero {
+    grid-column: 1 / 3;
+    grid-row: 1 / 3;
+  }
+  .key-figures {
+    grid-column: 3;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.6rem;
+  }
+  .key-figures > div {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: baseline;
+    padding: 0;
+  }
+  .key-figures > div + div {
+    border-left: none;
+    border-top: 1px solid color-mix(in srgb, var(--color-muted) 25%, transparent);
+    padding-top: 0.6rem;
+  }
+  .key-figures.tall {
+    grid-row: 1 / 3;
+  }
+  .card--meter {
+    grid-column: 3;
+  }
+  .card--calendar,
+  .card--calendar.fill-two {
+    grid-column: span 2;
+  }
+  .card--calendar.fill-three {
+    grid-column: 1 / -1;
   }
 }
 </style>

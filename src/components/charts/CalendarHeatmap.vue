@@ -1,5 +1,5 @@
 <template>
-  <div class="heatmap-wrap">
+  <div ref="wrap" class="heatmap-wrap" :class="{ fit }">
     <div ref="scroller" class="heatmap-scroll">
       <div class="heatmap">
         <div class="heatmap-months">
@@ -37,13 +37,25 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useElementSize } from '@vueuse/core'
 import { intensityColor, intensityLabel } from '../../utils/intensity'
 import type { Migraine } from '../../types/migraine'
 
-const props = defineProps<{ migraines: Migraine[]; weeks?: number }>()
+const props = defineProps<{
+  migraines: Migraine[]
+  weeks?: number
+  /** Occupe toute la largeur, sans défilement : le nombre de semaines suit la place disponible. */
+  fit?: boolean
+}>()
 
 const scroller = ref<HTMLElement | null>(null)
-const weekCount = computed(() => props.weeks ?? 17)
+const wrap = ref<HTMLElement | null>(null)
+const { width } = useElementSize(wrap)
+const FIT_COLUMN_PX = 20
+const weekCount = computed(() => {
+  if (props.fit) return Math.min(53, Math.max(13, Math.floor(width.value / FIT_COLUMN_PX)))
+  return props.weeks ?? 17
+})
 const legendLevels = [2, 5, 7, 9]
 
 const monthNames = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc']
@@ -86,6 +98,8 @@ const columns = computed<{ monthLabel: string; days: DayCell[] }[]>(() => {
     cols.push({ monthLabel: month !== prevMonth ? monthNames[month] : '', days })
     prevMonth = month
   }
+  // Un mois à peine entamé à gauche : son nom chevaucherait le suivant.
+  if (cols[1]?.monthLabel || cols[2]?.monthLabel) cols[0].monthLabel = ''
   return cols
 })
 
@@ -160,4 +174,10 @@ onMounted(() => {
   font-size: 0.68rem;
   color: var(--color-muted);
 }
+.fit .heatmap-scroll { overflow: hidden; }
+.fit .heatmap { display: flex; }
+.fit .heatmap-month { flex: 1 1 0; width: 0; min-width: 0; font-size: 0.75rem; }
+.fit .heatmap-col { flex: 1 1 0; min-width: 0; }
+.fit .heatmap-col .heatmap-cell { width: 100%; height: auto; aspect-ratio: 1; border-radius: 3px; }
+.fit .heatmap-legend-item { font-size: 0.78rem; }
 </style>
