@@ -2,7 +2,8 @@ import type { Migraine, MedocFavori, TreatmentPeriod } from '../types/migraine'
 import type { DateWindow } from './statsOverview'
 import { overuseSummary } from './medicationOveruse'
 import { countMedicationDays } from './migraineDays'
-import { isEndUnknown } from './ongoing'
+import { intakeMinutes } from './evolution'
+import { crisisMinutes } from './ongoing'
 
 /** L'intensité a été choisie. Une valeur préremplie n'est pas une mesure. */
 export const isRated = (m: Migraine): boolean => !m.intensiteParDefaut
@@ -93,26 +94,15 @@ export function medocEfficacy(
 
 export function averageDurationMinutes(migraines: Migraine[]): number {
   const durations = migraines
-    .filter(hasKnownDuration)
-    .map((m) => crisisDurationMin(m.heureDebut, m.heureFin!))
+    .map(crisisMinutes)
+    .filter((d): d is number => d !== null)
   if (durations.length === 0) return 0
   return Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
-}
-
-/** Écarte les crises en cours et celles dont la fin n'est pas renseignée (fin égale au début). */
-function hasKnownDuration(m: Migraine): boolean {
-  return m.heureFin !== null && !isEndUnknown(m)
 }
 
 function toMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number)
   return h * 60 + m
-}
-
-/** Durée en minutes entre deux heures HH:mm ; une fin avant le début signifie un passage de minuit. */
-function crisisDurationMin(debut: string, fin: string): number {
-  const diff = toMinutes(fin) - toMinutes(debut)
-  return diff < 0 ? diff + 1440 : diff
 }
 
 export function frequencyTrendStats(
@@ -266,12 +256,14 @@ export function durationDistribution(migraines: Migraine[]): { label: string; co
     { label: '<2h', min: 0, max: 120 },
     { label: '2-4h', min: 120, max: 240 },
     { label: '4-8h', min: 240, max: 480 },
-    { label: '>8h', min: 480, max: Infinity },
+    ...(migraines.some((m) => (crisisMinutes(m) ?? 0) >= 1440)
+      ? [{ label: '8-24h', min: 480, max: 1440 }, { label: '>24h', min: 1440, max: Infinity }]
+      : [{ label: '>8h', min: 480, max: Infinity }]),
   ]
   const counts = buckets.map((b) => ({ label: b.label, count: 0 }))
   for (const m of migraines) {
-    if (!hasKnownDuration(m)) continue
-    const dur = crisisDurationMin(m.heureDebut, m.heureFin!)
+    const dur = crisisMinutes(m)
+    if (dur === null) continue
     const idx = buckets.findIndex((b) => dur >= b.min && dur < b.max)
     if (idx >= 0) counts[idx].count++
   }
@@ -379,7 +371,7 @@ export function abortionRateByDelay(
   const counts = buckets.map((b) => ({ label: b.label, total: 0, avortee: 0 }))
   for (const m of migraines) {
     if (!m.medocs.length) continue
-    const delay = Math.min(...m.medocs.map((p) => crisisDurationMin(m.heureDebut, p.heure)))
+    const delay = Math.min(...m.medocs.map((p) => Math.max(0, intakeMinutes(m, p))))
     const idx = buckets.findIndex((b) => delay >= b.min && delay < b.max)
     if (idx < 0) continue
     counts[idx].total++
@@ -423,8 +415,8 @@ export function intensityStats(migraines: Migraine[]): { avg: number; max: numbe
 
 export function durationStats(migraines: Migraine[]): { avgMin: number; maxMin: number } {
   const durations = migraines
-    .filter(hasKnownDuration)
-    .map((m) => crisisDurationMin(m.heureDebut, m.heureFin!))
+    .map(crisisMinutes)
+    .filter((d): d is number => d !== null)
   if (!durations.length) return { avgMin: 0, maxMin: 0 }
   const avg = Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
   const max = Math.max(...durations)

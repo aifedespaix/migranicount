@@ -7,6 +7,7 @@
         class="date-field-input date-field-native"
         :value="model"
         :max="max"
+        :min="min"
         @change="onNativeChange"
       />
       <button
@@ -61,7 +62,7 @@
                 type="button"
                 class="calendar-cell"
                 :class="{ 'out-of-month': !cell.inCurrentMonth, selected: cell.iso === model, today: cell.iso === todayIso }"
-                :disabled="isTooLate(cell.iso)"
+                :disabled="isTooLate(cell.iso) || isTooEarly(cell.iso)"
                 @click="selectDay(cell.iso)"
               >
                 {{ cell.day }}
@@ -124,12 +125,16 @@ import { formatDateFr, parseLooseISODate, todayISO } from '../utils/date'
 
 const model = defineModel<string>({ required: true })
 // Dernière date acceptée (AAAA-MM-JJ), par exemple aujourd'hui pour une crise.
-const props = defineProps<{ max?: string }>()
+const props = defineProps<{ max?: string; min?: string }>()
 const error = ref('')
 
 function isTooLate(iso: string): boolean {
   return !!props.max && iso > props.max
 }
+function isTooEarly(iso: string): boolean {
+  return !!props.min && iso < props.min
+}
+const EARLY = 'Cette date est avant la fin possible de la crise.'
 
 const isMobile = useMediaQuery('(pointer: coarse)')
 
@@ -172,8 +177,8 @@ watch(model, (v) => { textValue.value = formatDateFr(v); error.value = '' })
 
 function onNativeChange(e: Event) {
   const input = e.target as HTMLInputElement
-  if (input.value && isTooLate(input.value)) {
-    error.value = 'Cette date est dans le futur.'
+  if (input.value && (isTooLate(input.value) || isTooEarly(input.value))) {
+    error.value = isTooEarly(input.value) ? EARLY : 'Cette date est dans le futur.'
     input.value = model.value
   } else if (input.value) {
     model.value = input.value
@@ -260,7 +265,7 @@ function onBlur() {
     return
   }
   const parsed = parseLooseISODate(textValue.value)
-  if (parsed && !isTooLate(parsed)) {
+  if (parsed && !isTooLate(parsed) && !isTooEarly(parsed)) {
     model.value = parsed
     textValue.value = formatDateFr(parsed)
     error.value = ''
@@ -268,7 +273,7 @@ function onBlur() {
   }
   // La saisie refusée est signalée, et la date conservée reste affichée : jamais de remplacement muet.
   error.value = parsed
-    ? 'Cette date est dans le futur.'
+    ? (isTooEarly(parsed) ? EARLY : 'Cette date est dans le futur.')
     : `« ${textValue.value} » n'est pas une date. Exemple : 21/12/2026.`
   textValue.value = formatDateFr(model.value)
 }

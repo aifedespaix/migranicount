@@ -1,6 +1,6 @@
 <template>
   <div v-if="ongoing.length" class="ongoing-banner" role="status">
-    <div v-for="m in shown" :key="m.id" class="ongoing-row">
+    <div v-for="m in shown" :key="m.id" class="ongoing-row" :class="{ 'ongoing-row--long': startedOverADayAgo(m, now) }">
       <button type="button" class="ongoing-info" @click="router.push({ name: 'crise', query: { id: m.id } })" :aria-label="`Compléter la crise ${sinceLabel(m)}`">
         <span class="ongoing-dot" aria-hidden="true"></span>
         <span class="ongoing-text">
@@ -9,6 +9,7 @@
         </span>
         <ChevronRight :size="16" class="ongoing-chevron" />
       </button>
+      <button v-if="startedOverADayAgo(m, now)" type="button" class="ongoing-end ongoing-note" @click="noting = m">Noter un moment</button>
       <button type="button" class="ongoing-end" @click="ending = m">
         <Check :size="15" />
         Terminer
@@ -16,6 +17,7 @@
     </div>
     <!-- La liste affiche déjà son propre avis, pour toutes les crises. -->
     <DuplicatesNotice v-if="route.name !== 'liste'" :count="ongoingDuplicates" @open="router.push({ name: 'doublons' })" />
+    <NoteMomentSheet v-if="noting" :migraine="noting" @close="noting = null" />
     <EndMigraineSheet v-if="ending" :migraine="ending" @close="ending = null" />
   </div>
 </template>
@@ -26,6 +28,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useNow } from '@vueuse/core'
 import { Check, ChevronRight } from 'lucide-vue-next'
 import DuplicatesNotice from './DuplicatesNotice.vue'
+import NoteMomentSheet from './NoteMomentSheet.vue'
 import EndMigraineSheet from './EndMigraineSheet.vue'
 import { useMigrainesStore } from '../stores/migraines'
 import { formatDuration, formatMigraineTitleDate } from '../utils/date'
@@ -36,6 +39,7 @@ const route = useRoute()
 const router = useRouter()
 const migraines = useMigrainesStore()
 const now = useNow({ interval: 60_000 })
+const noting = ref<Migraine | null>(null)
 const ending = ref<Migraine | null>(null)
 
 const ongoing = computed(() => ongoingMigraines(migraines.migraines))
@@ -134,5 +138,16 @@ function sinceLabel(m: Migraine): string {
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
+}
+.ongoing-end.ongoing-note {
+  border: 1px solid var(--color-accent);
+  background: var(--color-surface);
+  color: var(--color-accent);
+}
+/* Deux actions après 24 h : elles passent sous le texte sur un téléphone. */
+@media (max-width: 599px) {
+  .ongoing-row--long { flex-wrap: wrap; }
+  .ongoing-row--long .ongoing-info { flex-basis: 100%; }
+  .ongoing-row--long .ongoing-end { flex: 1; justify-content: center; }
 }
 </style>

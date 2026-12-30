@@ -1,4 +1,4 @@
-import type { MedocFavori, Migraine, CatalogTag } from '../types/migraine'
+import type { MedocFavori, Migraine, CatalogTag, Evolution } from '../types/migraine'
 import type { Tombstone, TombstoneEntityType } from '../types/sync'
 import type { RecordModel } from 'pocketbase'
 import { pb } from './pocketbase'
@@ -34,14 +34,23 @@ export function detailsOf(m: Migraine): Record<string, unknown> {
     ...m.autresDetails,
     ...(m.intensiteParDefaut ? { intensiteParDefaut: true } : {}),
     ...(typeof m.activitesArretees === 'boolean' ? { activitesArretees: m.activitesArretees } : {}),
+    ...(m.dateFin ? { dateFin: m.dateFin } : {}),
+    ...(m.evolution ? { evolution: m.evolution } : {}),
   }
 }
 
+function isEvolution(v: unknown): v is Evolution {
+  const e = v as Evolution | null
+  return !!e && typeof e === 'object' && !!e.intensites && typeof e.intensites === 'object' && !!e.symptomes && typeof e.symptomes === 'object'
+}
+
 function detailsToFields(details: Record<string, unknown>): Partial<Migraine> {
-  const { intensiteParDefaut, activitesArretees, ...autres } = details
+  const { intensiteParDefaut, activitesArretees, dateFin, evolution, ...autres } = details
   return {
     ...(intensiteParDefaut === true ? { intensiteParDefaut: true } : {}),
     ...(typeof activitesArretees === 'boolean' ? { activitesArretees } : {}),
+    ...(typeof dateFin === 'string' ? { dateFin } : {}),
+    ...(isEvolution(evolution) ? { evolution } : {}),
     ...(Object.keys(autres).length ? { autresDetails: autres } : {}),
   }
 }
@@ -53,7 +62,7 @@ export function remoteDetails(r: Record<string, unknown>): Record<string, unknow
 }
 
 export function withDetails(m: Migraine, details: Record<string, unknown>): Migraine {
-  const { intensiteParDefaut: _i, activitesArretees: _a, autresDetails: _x, ...rest } = m
+  const { intensiteParDefaut: _i, activitesArretees: _a, dateFin: _d, evolution: _e, autresDetails: _x, ...rest } = m
   return { ...rest, ...detailsToFields(details) }
 }
 

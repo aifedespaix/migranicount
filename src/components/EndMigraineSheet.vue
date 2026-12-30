@@ -1,8 +1,6 @@
 <template>
   <AppSheet title="Fin de la crise" :subtitle="`Commencée ${startLabel} à ${migraine.heureDebut}`" @close="$emit('close')">
-    <p v-if="isStale" class="end-hint">
-      Cette crise a commencé il y a plus de 24 h. Indique l'heure à laquelle elle s'est terminée.
-    </p>
+    <LongEnd v-if="isStale" v-model="dateFin" :start="migraine.date" :suggested="todayISO()" class="end-long" />
 
     <div v-else class="end-options">
       <button
@@ -73,15 +71,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { Check } from 'lucide-vue-next'
 import ActivityQuestion from './ActivityQuestion.vue'
 import AppButton from './AppButton.vue'
 import AppSheet from './AppSheet.vue'
+import LongEnd from './LongEnd.vue'
 import TimeField from './TimeField.vue'
 import { useMigrainesStore } from '../stores/migraines'
 import { useToastStore } from '../stores/toast'
-import { formatMigraineTitleDate, formatRelative, nowHHmm } from '../utils/date'
+import { formatMigraineTitleDate, formatRelative, nowHHmm, todayISO } from '../utils/date'
+import { dayOf, lastNoted, overallIntensity } from '../utils/evolution'
 import { durationLabel, isEndUnknown, quickEndOptions, startedOverADayAgo } from '../utils/ongoing'
 import type { Migraine, Soulagement } from '../types/migraine'
 
@@ -93,13 +93,21 @@ const toastStore = useToastStore()
 
 const isStale = startedOverADayAgo(props.migraine)
 const options = quickEndOptions(props.migraine)
-const heure = ref(isStale ? props.migraine.heureDebut : nowHHmm())
+/** Une crise suivie sur plusieurs jours a vraiment duré. Sans suivi, c'est plus souvent une fin oubliée. */
+const dateFin = ref<string | undefined>(isStale && dayOf(lastNoted(props.migraine) ?? 0) > 0 ? todayISO() : undefined)
+const heure = ref(isStale && !dateFin.value ? props.migraine.heureDebut : nowHHmm())
+watch(dateFin, (end, before) => {
+  if (!end) heure.value = props.migraine.heureDebut
+  else if (!before) heure.value = nowHHmm()
+})
 
 const startLabel = computed(() => {
   const rel = formatRelative(props.migraine.date)
   return rel === "aujourd'hui" || rel === 'hier' ? rel : `le ${formatMigraineTitleDate(props.migraine.date)}`
 })
-const ended = computed(() => ({ heureDebut: props.migraine.heureDebut, heureFin: heure.value }))
+const ended = computed(() => ({
+  date: props.migraine.date, heureDebut: props.migraine.heureDebut, heureFin: heure.value, dateFin: dateFin.value,
+}))
 const endUnknown = computed(() => isEndUnknown(ended.value))
 const durationText = computed(() => durationLabel(ended.value))
 const intensite = ref<number | null>(null)
@@ -117,7 +125,8 @@ function confirm() {
   const snapshot: Migraine = JSON.parse(JSON.stringify(props.migraine))
   migraines.save({
     ...snapshot,
-    heureFin: heure.value,
+    ...ended.value,
+    ...overallIntensity({ ...snapshot, ...ended.value }),
     ...(intensite.value ? { intensite: intensite.value, intensiteParDefaut: undefined } : {}),
     ...(activites.value === null ? {} : { activitesArretees: activites.value }),
     medocs: snapshot.medocs.map((p) => (relief[p.id] ? { ...p, soulagement: relief[p.id] } : p)),
@@ -133,12 +142,8 @@ function confirm() {
 </script>
 
 <style scoped>
-.end-hint {
-  margin: 0 0 1rem;
-  padding: 0.6rem 0.75rem;
-  border-radius: 0.5rem;
-  background: color-mix(in srgb, var(--color-warning) 15%, transparent);
-  font-size: 0.85rem;
+.end-long {
+  margin-bottom: 1rem;
 }
 .end-options {
   display: grid;

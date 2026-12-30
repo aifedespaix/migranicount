@@ -1,6 +1,7 @@
 import type { MedocFavori, Migraine } from '../types/migraine'
 import { formatDateFr, formatDuration, toISODate } from './date'
 import { countMedicationDays, countMigraineDays, endOf, intakeDate, migraineDates } from './migraineDays'
+import { intensityOn } from './evolution'
 import { kindOfMed, KIND_LABELS, monthlyLimit } from './medicationOveruse'
 import { isRated, symptomFrequency, triggerFrequency, zoneDistribution } from './stats'
 import { DAYS_PER_MONTH, formatDecimal, inWindow, windowLength, type DateWindow } from './statsOverview'
@@ -178,8 +179,9 @@ export function buildReport(
 
   const levels = new Map<string, ReportDay['level']>()
   for (const m of crises) {
-    const level = !isRated(m) ? 4 : m.intensite <= 3 ? 1 : m.intensite <= 6 ? 2 : 3
     for (const d of migraineDates(m)) {
+      const n = intensityOn(m, d)
+      const level = n === null ? 4 : n <= 3 ? 1 : n <= 6 ? 2 : 3
       const known = levels.get(d)
       if (known === undefined || known === 4 || (level !== 4 && level > known)) levels.set(d, level)
     }

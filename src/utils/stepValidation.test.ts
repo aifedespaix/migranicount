@@ -18,8 +18,8 @@ describe('isEndMissing', () => {
     expect(isEndMissing({ ...base, heureFin: '10:00' }, now)).toBe(false)
   })
   it('zone absente', () => {
-    expect(stepMissingCount(4, base, now)).toBe(1)
-    expect(stepMissingCount(4, { ...base, zone: 'nuque' }, now)).toBe(0)
+    expect(stepMissingCount('zone', base, now)).toBe(1)
+    expect(stepMissingCount('zone', { ...base, zone: 'nuque' }, now)).toBe(0)
   })
 })
 

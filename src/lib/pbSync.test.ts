@@ -75,9 +75,9 @@ describe('details', () => {
   const remote = (over: Record<string, unknown>) => ({ ...migraineToRemote(migraine), ...over })
 
   it('fait l’aller-retour, clés inconnues de cette version comprises', () => {
-    const m = { ...migraine, intensiteParDefaut: true, activitesArretees: false, autresDetails: { dateFin: '2026-10-03' } }
+    const m = { ...migraine, intensiteParDefaut: true, activitesArretees: false, autresDetails: { futur: 'x' } }
     const back = remoteToMigraine(migraineToRemote(m))
-    expect(back).toMatchObject({ intensiteParDefaut: true, activitesArretees: false, autresDetails: { dateFin: '2026-10-03' } })
+    expect(back).toMatchObject({ intensiteParDefaut: true, activitesArretees: false, autresDetails: { futur: 'x' } })
   })
   it('garde les détails de l’appareil quand le serveur n’en a pas', () => {
     const local = { ...migraine, activitesArretees: true }

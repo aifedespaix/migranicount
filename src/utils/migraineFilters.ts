@@ -108,7 +108,7 @@ function optionsOf(m: Migraine, key: ChoiceKey, now: Date): FilterOption[] {
       return ETATS.filter(({ value }) =>
         value === 'en-cours' ? m.heureFin === null
         : value === 'stoppee' ? !!m.avortee
-        : stepMissingCount(0, m, now) + stepMissingCount(4, m, now) > 0,
+        : stepMissingCount('when', m, now) + stepMissingCount('zone', m, now) > 0,
       )
   }
 }

@@ -2,7 +2,7 @@ import type { Migraine } from '../types/migraine'
 import { formatDateFr, toISODate } from './date'
 import { findDuplicates, mergeCopies } from './duplicates'
 import { countMigraineDays, migraineDates } from './migraineDays'
-import { isRated } from './stats'
+import { intensityOn } from './evolution'
 
 /** Période choisie en haut de la page de stats : elle s'applique à toute la page. */
 export type StatsRange = '30j' | '3m' | '12m'
@@ -131,8 +131,8 @@ export function migraineBars(
         key: iso,
         title: longDay(iso),
         tick: i === 0 ? "auj." : i % 7 === 0 ? shortDay(iso) : '',
-        value: Math.max(0, ...items.map((m) => (isRated(m) ? m.intensite : UNRATED_BAR))),
-        unrated: items.length > 0 && !items.some(isRated),
+        value: Math.max(0, ...items.map((m) => intensityOn(m, iso) ?? UNRATED_BAR)),
+        unrated: items.length > 0 && items.every((m) => intensityOn(m, iso) === null),
         crises: items.length,
       })
     }

@@ -1,6 +1,7 @@
 import type { Migraine, MedocPris, CatalogTag } from '../types/migraine'
 import { pairKey } from '../storage/duplicatesRepository'
 import { normalizeNom } from '../lib/catalogTags'
+import { formatDateFr } from './date'
 import { isEndUnknown } from './ongoing'
 import { plural } from './text'
 import { zoneLabel } from './zone'
@@ -28,7 +29,9 @@ function distinct<T>(values: T[]): T[] {
 
 const startMinutes = (m: Migraine): number => new Date(`${m.date}T${m.heureDebut}:00`).getTime() / 60_000
 const byRecent = (a: Migraine, b: Migraine): number => (a.updatedAt < b.updatedAt ? 1 : -1)
-const knownEnd = (m: Migraine): string | null => (isEndUnknown(m) ? null : m.heureFin)
+const knownEnd = (m: Migraine): string | null => (isEndUnknown(m) || m.heureFin === null ? null : `${m.dateFin ?? ''} ${m.heureFin}`.trim())
+/** Heure et date de fin vont ensemble : les prendre à deux copies différentes fausserait la durée. */
+const endFields = (m: Migraine) => ({ heureFin: m.heureFin, dateFin: m.dateFin })
 const measuredIntensity = (m: Migraine): number | null =>
   m.intensiteParDefaut || m.intensite === DEFAULT_INTENSITY ? null : m.intensite
 const notesOf = (m: Migraine): string => (m.notes ?? '').trim()
@@ -56,7 +59,7 @@ function unionMedocs(kept: Migraine, others: Migraine[]): MedocPris[] {
   const out = kept.medocs.map((p) => ({ ...p }))
   for (const p of others.flatMap((m) => m.medocs)) {
     const same = out.find(
-      (o) => o.id === p.id || (o.heure === p.heure && normalizeNom(o.nom) === normalizeNom(p.nom)),
+      (o) => o.id === p.id || (o.heure === p.heure && o.jour === p.jour && normalizeNom(o.nom) === normalizeNom(p.nom)),
     )
     if (!same) out.push({ ...p })
     else if (!same.soulagement && p.soulagement) same.soulagement = p.soulagement
@@ -67,12 +70,17 @@ function unionMedocs(kept: Migraine, others: Migraine[]): MedocPris[] {
 /** Complète une crise avec ce que ses copies contiennent en plus. Ce qu'elle indique déjà n'est jamais remplacé. */
 export function completeFrom(kept: Migraine, others: Migraine[]): Migraine {
   const all = [kept, ...others]
+  const end = agreed(others.map(knownEnd))
+  const ending = knownEnd(kept) !== null ? kept
+    : (end !== null && others.find((m) => knownEnd(m) === end))
+      || (kept.heureFin === null && others.find((m) => m.heureFin !== null && m.heureDebut === kept.heureDebut))
+      || kept
   const activites = kept.activitesArretees ?? agreed(others.map((m) => m.activitesArretees ?? null))
   const intensite = measuredIntensity(kept) ?? agreed(others.map(measuredIntensity))
   return {
     ...kept,
-    heureFin: knownEnd(kept) ?? agreed(others.map(knownEnd)) ?? kept.heureFin
-      ?? others.find((m) => m.heureFin !== null && m.heureDebut === kept.heureDebut)?.heureFin ?? null,
+    ...endFields(ending),
+    evolution: kept.evolution ?? others.find((m) => m.evolution)?.evolution,
     zone: kept.zone ?? agreed(others.map((m) => m.zone)),
     avortee: kept.avortee || agreed(others.map((m) => m.avortee || null)) || false,
     notes: longestNotes(all) ?? (notesOf(kept) || agreed(others.map((m) => notesOf(m) || null)) || ''),
@@ -94,6 +102,7 @@ export function mergeCopies(copies: Migraine[]): Migraine | null {
     conflicts(copies.map((m) => m.zone)) ||
     conflicts(copies.map((m) => m.avortee)) ||
     distinct(copies.map((m) => m.activitesArretees ?? null).filter((v) => v !== null)).length > 1 ||
+    conflicts(copies.map((m) => m.evolution && JSON.stringify(m.evolution))) ||
     conflicts(copies.map(measuredIntensity)) ||
     longestNotes(copies) === null
   ) return null
@@ -129,9 +138,10 @@ export function describeCopy(m: Migraine): Record<string, string> {
   const relief = { oui: ' (soulagé)', partiel: ' (soulagé en partie)', non: ' (pas soulagé)' }
   return {
     Début: m.heureDebut,
-    Fin: m.heureFin === null ? 'en cours' : (knownEnd(m) ?? ''),
+    Fin: m.heureFin === null ? 'en cours' : (knownEnd(m) === null ? '' : `${m.dateFin ? `${formatDateFr(m.dateFin)} ` : ''}${m.heureFin}`),
     Intensité: m.intensiteParDefaut ? '' : `${m.intensite}/10`,
     'Activités arrêtées': m.activitesArretees == null ? '' : m.activitesArretees ? 'oui' : 'non',
+    'Suivi dans le temps': m.evolution ? plural(new Set([...Object.keys(m.evolution.intensites), ...Object.values(m.evolution.symptomes).flat().map(String)]).size, 'moment') : '',
     Traitement: m.medocs.map((p) => `${p.nom} à ${p.heure}${p.soulagement ? relief[p.soulagement] : ''}`).join(', '),
     Symptômes: tags(m.symptomes),
     Zone: zoneLabel(m.zone) ?? '',
@@ -166,6 +176,7 @@ export function additions(kept: Migraine, completed: Migraine): string[] {
   const parts: string[] = []
   const added = (key: 'medocs' | 'symptomes' | 'declencheurs') => completed[key].length - kept[key].length
   if (completed.heureFin && knownEnd(completed) !== knownEnd(kept)) parts.push(`fin à ${completed.heureFin}`)
+  if (completed.evolution && !kept.evolution) parts.push('suivi dans le temps')
   if (completed.intensite !== kept.intensite) parts.push(`intensité ${completed.intensite}/10`)
   if ((completed.activitesArretees ?? null) !== (kept.activitesArretees ?? null)) parts.push('activités arrêtées ou non')
   if (added('medocs')) parts.push(plural(added('medocs'), 'prise'))

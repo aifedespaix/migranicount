@@ -22,6 +22,11 @@ export function formatRelative(dateISO: string, from: Date = new Date()): string
 }
 
 export function formatDuration(minutes: number): string {
+  if (minutes >= 1440) {
+    const days = Math.floor(minutes / 1440)
+    const rest = minutes % 1440
+    return `${days} jour${days > 1 ? 's' : ''}${rest ? ` et ${formatDuration(rest)}` : ''}`
+  }
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
   if (h === 0) return `${m}min`
@@ -83,6 +88,11 @@ export function addMinutesToHHmm(hhmm: string, minutes: number): string {
   const [h, m] = hhmm.split(':').map(Number)
   const total = ((h * 60 + m + minutes) % 1440 + 1440) % 1440
   return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`
+}
+
+export function addDaysISO(iso: string, days: number): string {
+  const d = new Date(iso + 'T00:00:00')
+  return toISODate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days))
 }
 
 function pad(n: number): string {

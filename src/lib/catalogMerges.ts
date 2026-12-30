@@ -1,5 +1,5 @@
 import { normalizeNom } from './catalogTags'
-import type { Migraine, CatalogTag, MedocPris } from '../types/migraine'
+import type { Migraine, CatalogTag, Evolution, MedocPris } from '../types/migraine'
 import type { CatalogType, Tombstone, TombstoneEntityType } from '../types/sync'
 
 /**
@@ -65,7 +65,7 @@ function cycleEnd(byFrom: Map<string, CatalogMerge>, type: CatalogType, start: s
   return { id: last.to, nom: last.nom }
 }
 
-type WithRefs = Pick<Migraine, 'medocs' | 'symptomes' | 'declencheurs'>
+type WithRefs = Pick<Migraine, 'medocs' | 'symptomes' | 'declencheurs'> & Partial<Pick<Migraine, 'evolution'>>
 
 function resolveTags(tags: CatalogTag[], type: CatalogType, resolve: MergeResolver): CatalogTag[] {
   if (!tags.some((t) => resolve(type, t.id))) return tags
@@ -91,6 +91,19 @@ function resolvePrise(p: MedocPris, resolve: MergeResolver): MedocPris {
 }
 
 /** La crise, avec les éléments fusionnés remplacés. Renvoie le même objet s'il n'y a rien à changer. */
+/** Deux symptômes réunis étaient là aux moments de l'un ou de l'autre. */
+function resolveEvolution(evolution: Evolution, tags: CatalogTag[], resolve: MergeResolver): Evolution {
+  const limits = new Map<string, number[] | null>()
+  for (const t of tags) {
+    const id = resolve('symptome', t.id)?.id ?? t.id
+    const own = evolution.symptomes[t.id]?.length ? evolution.symptomes[t.id] : null
+    const known = limits.get(id)
+    limits.set(id, known === undefined ? own : known && own ? [...new Set([...known, ...own])].sort((a, b) => a - b) : null)
+  }
+  const symptomes = Object.fromEntries([...limits].filter((e): e is [string, number[]] => e[1] !== null))
+  return { ...evolution, symptomes }
+}
+
 export function resolveRefs<T extends WithRefs>(m: T, resolve: MergeResolver): T {
   const symptomes = resolveTags(m.symptomes ?? [], 'symptome', resolve)
   const declencheurs = resolveTags(m.declencheurs ?? [], 'declencheur', resolve)
@@ -100,5 +113,8 @@ export function resolveRefs<T extends WithRefs>(m: T, resolve: MergeResolver): T
     (m.symptomes && symptomes !== m.symptomes) ||
     (m.declencheurs && declencheurs !== m.declencheurs) ||
     medocs.some((p, i) => p !== prises[i])
-  return changed ? { ...m, symptomes, declencheurs, medocs } : m
+  if (!changed) return m
+  const out = { ...m, symptomes, declencheurs, medocs }
+  if (m.evolution && symptomes !== m.symptomes) out.evolution = resolveEvolution(m.evolution, m.symptomes, resolve)
+  return out
 }

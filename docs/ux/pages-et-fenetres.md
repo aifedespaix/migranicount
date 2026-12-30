@@ -24,6 +24,7 @@ Un champ seul (renommer un symptôme) se modifie sur place. Un choix de date ou 
 | Nouveau médicament pendant la saisie | ajout direct, nom seul | **fenêtre** par-dessus la saisie | formulaire court et facultatif |
 | Filtrer la liste | fenêtre | fenêtre, à droite sur PC | une action ; la liste reste derrière |
 | Fin de crise | fenêtre | fenêtre | une action |
+| Noter un moment d'une crise longue | n'existait pas | **fenêtre**, depuis le bandeau | une action, en pleine crise |
 | Détail d'un graphique, traitement de fond | fenêtre centrée | fenêtre qui monte du bas | un coup d'œil |
 | Fiche d'un médicament | petit dialogue | fenêtre | un coup d'œil, rien à répondre |
 | Déconnexion, import, suppression du compte, saisie non enregistrée, reprise de saisie | dialogues | dialogues | une réponse est nécessaire |
