@@ -227,6 +227,20 @@ async function configureUsersDeleteRule() {
   }
 }
 
+/** Durée d'une session. L'appli la prolonge à chaque ouverture ; avec les 7 jours par défaut, deux
+ *  semaines sans crise suffisaient à déconnecter l'appareil. */
+const SESSION_SECONDS = 180 * 24 * 60 * 60
+
+async function configureSessionDuration() {
+  const users = await pb.collections.getOne('users')
+  if ((users.authToken?.duration ?? 0) >= SESSION_SECONDS) {
+    console.log('· Durée de session déjà configurée - skip')
+    return
+  }
+  await pb.collections.update('users', { authToken: { duration: SESSION_SECONDS } })
+  console.log('✓ Durée de session portée à 180 jours')
+}
+
 async function main() {
   console.log(`\nConnexion à ${PB_URL}...\n`)
 
@@ -241,6 +255,7 @@ async function main() {
 
   console.log('\nConfiguration des regles de suppression...\n')
   await configureUsersDeleteRule()
+  await configureSessionDuration()
 
   console.log(`
 ┌─────────────────────────────────────────────────────────┐

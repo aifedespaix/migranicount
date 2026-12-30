@@ -251,14 +251,24 @@ export function deleteMigraine(id: string): void {
   recordTombstone('migraine', id)
 }
 
+/** Date une crise récupérée après sa suppression : c'est ce qui permet à la synchronisation de
+ *  savoir que la récupération est plus récente que la suppression. */
+function datedAfterDeletion(m: Migraine): Migraine {
+  const tombstone = listTombstones().find((t) => t.entityType === 'migraine' && t.entityId === m.id)
+  if (!tombstone) return m
+  const deletedAt = new Date(tombstone.deletedAt).getTime() || 0
+  return { ...m, updatedAt: new Date(Math.max(Date.now(), deletedAt + 1)).toISOString() }
+}
+
 /** Réinsère une migraine en conservant son id d'origine (undo de suppression), au lieu d'en miner un nouveau. */
 export function restoreMigraine(m: Migraine): Migraine {
   const all = listMigraines()
   const existing = all.find((x) => x.id === m.id)
+  const restored = datedAfterDeletion(m)
   clearTombstone('migraine', m.id)
   if (existing) return existing
-  setJSON(MIGRAINES_KEY, [...all, m])
-  return m
+  setJSON(MIGRAINES_KEY, [...all, restored])
+  return restored
 }
 
 export function listMedocsFavoris(): MedocFavori[] {
@@ -491,7 +501,7 @@ export function parseExport(json: string): ExportFile {
  *  liste absente (ancien export) laisse celle de l'appareil intacte. */
 export function importAll(json: string): void {
   const data = parseExport(json)
-  setJSON(MIGRAINES_KEY, data.migraines)
+  setJSON(MIGRAINES_KEY, data.migraines.map(datedAfterDeletion))
   // Une crise récupérée par import n'est plus supprimée : sans ça, la synchronisation l'effacerait.
   const imported = new Set(data.migraines.map((m) => m.id))
   setJSON(TOMBSTONES_KEY, listTombstones().filter((t) => t.entityType !== 'migraine' || !imported.has(t.entityId)))

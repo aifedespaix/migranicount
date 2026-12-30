@@ -1,5 +1,11 @@
 import { pb } from '../lib/pocketbase'
-import { remoteToMigraine, migraineToRemote, patchPreferences } from '../lib/pbSync'
+import {
+  remoteToMigraine, pushMigraine, medocToRemote, patchPreferences, pushTombstone,
+  deleteTombstoneRemote, findFirst,
+} from '../lib/pbSync'
+import { errorStatus } from '../lib/pbErrors'
+import { ensureSession, resetSession } from '../lib/session'
+import { syncStatus, markSynced } from '../lib/syncStatus'
 import { useMigrainesStore } from '../stores/migraines'
 import { useMedocsFavorisStore } from '../stores/medocsFavoris'
 import { useDeclencheursStore } from '../stores/declencheurs'
@@ -17,12 +23,10 @@ import {
   listDeclencheursFavoris,
   listSymptomesCustom,
   listTombstones,
-  registerMedocUsage,
   addMedocFavoriWithDetails,
-  setTreatmentPeriods,
+  clearTombstone,
 } from '../storage/migraineRepository'
-import { pushTombstone } from '../lib/pbSync'
-import { processOutbox } from '../lib/syncOutbox'
+import { processOutbox, listOutbox } from '../lib/syncOutbox'
 import { mergeTreatmentPeriods } from '../lib/periodMerge'
 import { mergeCatalogTags, normalizeCatalogTags, normalizeNom } from '../lib/catalogTags'
 import { DEFAULT_SYMPTOMES, DEFAULT_DECLENCHEURS } from '../data/defaultTags'
@@ -35,6 +39,44 @@ const SETTINGS_KEY = 'settings'
 const DECLENCHEURS_KEY = 'declencheursFavoris'
 const SYMPTOMES_KEY = 'symptomesCustom'
 const TOMBSTONES_KEY = 'tombstones'
+const MEDOCS_KEY = 'medocsFavoris'
+const SYNCED_MEDOCS_KEY = 'syncedMedocs'
+const UPLOAD_CONCURRENCY = 5
+
+const time = (iso: unknown): number => new Date((iso as string) || 0).getTime() || 0
+
+/** Envoie tous les éléments, quelques-uns à la fois. Un échec n'arrête pas les autres, mais il est
+ *  toujours remonté : un envoi raté ne doit jamais passer pour réussi. */
+async function uploadAll<T>(items: T[], upload: (item: T) => Promise<unknown>): Promise<void> {
+  const queue = [...items]
+  const errors: unknown[] = []
+  await Promise.all(
+    Array.from({ length: UPLOAD_CONCURRENCY }, async () => {
+      for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
+        try {
+          await upload(item)
+        } catch (err) {
+          errors.push(err)
+        }
+      }
+    }),
+  )
+  if (errors.length > 0) throw errors[0]
+}
+
+/** Une crise modifiée ou récupérée après sa suppression l'emporte sur celle-ci. */
+function isDeleted(id: string, updatedAt: number): boolean {
+  const t = listTombstones().find((x) => x.entityType === 'migraine' && x.entityId === id)
+  return t !== undefined && time(t.deletedAt) >= updatedAt
+}
+
+/** Fiche d'un médicament sous une forme comparable (PocketBase rend '' ou 0 pour un champ vide). */
+function medocFingerprint(f: Record<string, unknown>): string {
+  return JSON.stringify(
+    ['nom', 'description', 'posologieParJour', 'intervalleHeures', 'isLongTermTreatment', 'sideEffects', 'expectedEffects']
+      .map((k) => f[k] || null),
+  )
+}
 
 function tombstonedIds(type: TombstoneEntityType): Set<string> {
   return new Set(listTombstones().filter((t) => t.entityType === type).map((t) => t.entityId))
@@ -49,6 +91,9 @@ let diffAccumulator: {
 } = { migrainesAdded: [], migrainesModified: [], migrainesRemoved: [], catalogueItems: [] }
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let mergeInFlight = false
+let syncInFlight: Promise<void> | null = null
+let realtimeStarting = false
+let lastFailureMessage = ''
 
 function scheduleFlushToasts() {
   if (flushTimer) clearTimeout(flushTimer)
@@ -72,6 +117,24 @@ function scheduleFlushToasts() {
   }, 300)
 }
 
+interface MergeResult {
+  failedSteps: string[]
+  /** Au moins un échec vient du réseau, pas d'un refus du serveur. */
+  unreachable: boolean
+}
+
+function remoteMedocDetails(r: RecordModel): Omit<MedocFavori, 'id' | 'usageCount'> {
+  return {
+    nom: r['nom'] as string,
+    description: (r['description'] as string) || undefined,
+    posologieParJour: (r['posologieParJour'] as number) || undefined,
+    intervalleHeures: (r['intervalleHeures'] as number) || undefined,
+    isLongTermTreatment: (r['isLongTermTreatment'] as boolean) || undefined,
+    sideEffects: (r['sideEffects'] as string) || undefined,
+    expectedEffects: (r['expectedEffects'] as string) || undefined,
+  }
+}
+
 export function useSync() {
   const MERGE_STEP_LABELS = {
     tombstones: 'suppressions',
@@ -83,18 +146,20 @@ export function useSync() {
   async function _runMergeStep(
     step: keyof typeof MERGE_STEP_LABELS,
     fn: () => Promise<void>,
-    failedSteps: string[],
+    result: MergeResult,
   ): Promise<void> {
     try {
       await fn()
     } catch (err) {
       console.error(`Sync: échec de la fusion (${step})`, err)
-      failedSteps.push(MERGE_STEP_LABELS[step])
+      result.failedSteps.push(MERGE_STEP_LABELS[step])
+      if (errorStatus(err) === 0) result.unreachable = true
     }
   }
 
-  async function _mergeAndToast(userId: string): Promise<void> {
-    if (mergeInFlight) return
+  async function _mergeAndToast(userId: string): Promise<MergeResult> {
+    const result: MergeResult = { failedSteps: [], unreachable: false }
+    if (mergeInFlight) return result
     mergeInFlight = true
     try {
       const beforeMigraines = listMigraines()
@@ -104,12 +169,11 @@ export function useSync() {
 
       // Chaque étape est isolée : l'échec de l'une (ex. collection distante absente)
       // ne doit pas empêcher les autres de se synchroniser.
-      const failedSteps: string[] = []
-      await _runMergeStep('tombstones', () => _mergeTombstones(userId), failedSteps)
+      await _runMergeStep('tombstones', () => _mergeTombstones(userId), result)
       await Promise.all([
-        _runMergeStep('migraines', () => _mergeMigraines(userId), failedSteps),
-        _runMergeStep('medocs', () => _mergeMedocs(userId), failedSteps),
-        _runMergeStep('preferences', () => _mergePreferences(userId), failedSteps),
+        _runMergeStep('migraines', () => _mergeMigraines(userId), result),
+        _runMergeStep('medocs', () => _mergeMedocs(userId), result),
+        _runMergeStep('preferences', () => _mergePreferences(userId), result),
       ])
 
       useMigrainesStore().refresh()
@@ -133,12 +197,13 @@ export function useSync() {
       for (const msg of msgs) {
         toastStore.add({ message: msg, type: 'success' })
       }
-      if (failedSteps.length > 0) {
-        toastStore.add({
-          message: `Échec de synchronisation (${failedSteps.join(', ')}). Réessaie plus tard.`,
-          type: 'danger',
-        })
-      }
+      const failure = result.failedSteps.length > 0
+        ? `Échec de synchronisation (${result.failedSteps.join(', ')}). Nouvel essai automatique.`
+        : ''
+      // Les essais se répètent : ne signaler un même échec qu'une fois.
+      if (failure && failure !== lastFailureMessage) toastStore.add({ message: failure, type: 'danger' })
+      lastFailureMessage = failure
+      return result
     } finally {
       mergeInFlight = false
     }
@@ -149,9 +214,52 @@ export function useSync() {
     await _mergeAndToast(pb.authStore.record!.id)
   }
 
-  async function refreshFromRemote(): Promise<void> {
-    if (!pb.authStore.isValid) return
-    await _mergeAndToast(pb.authStore.record!.id)
+  /**
+   * Synchronisation complète : session, envois en attente, fusion, puis contrôle du nombre de crises
+   * présentes sur le serveur. `syncStatus` n'indique « à jour » que si tout a réussi.
+   */
+  function syncNow(): Promise<void> {
+    syncInFlight ??= _syncNow().finally(() => {
+      syncInFlight = null
+    })
+    return syncInFlight
+  }
+
+  async function _syncNow(): Promise<void> {
+    if (!pb.authStore.record) return
+    if (navigator.onLine === false) {
+      syncStatus.phase = 'offline'
+      return
+    }
+    // Pendant un nouvel essai, l'échec reste affiché tant que rien n'a réussi.
+    if (syncStatus.phase !== 'error') syncStatus.phase = 'syncing'
+    try {
+      if (!(await ensureSession())) {
+        syncStatus.phase = 'idle'
+        return
+      }
+      const userId = pb.authStore.record.id
+      await processOutbox()
+      const { failedSteps, unreachable } = await _mergeAndToast(userId)
+      if (failedSteps.length > 0) {
+        syncStatus.phase = unreachable ? 'offline' : 'error'
+        resetSession() // la cause est peut-être une session révoquée : la revérifier au prochain essai
+        return
+      }
+      const { totalItems } = await pb.collection('migraines').getList(1, 1, { filter: `userId="${userId}"` })
+      if (!pb.authStore.record) return // déconnexion pendant la synchronisation
+      if (totalItems < listMigraines().length || listOutbox().length > 0) {
+        syncStatus.phase = 'error'
+        return
+      }
+      markSynced(totalItems)
+    } catch (err) {
+      console.error('Sync: échec', err)
+      syncStatus.phase = errorStatus(err) === 0 ? 'offline' : 'error'
+      return
+    }
+    // Le temps réel est un confort : son échec ne remet pas en cause ce qui vient d'être synchronisé.
+    startRealtimeSync().catch((err) => console.error('Sync: temps réel indisponible', err))
   }
 
   /** Fusionne les tombstones AVANT tout le reste : sans ça, un merge ne peut pas distinguer
@@ -166,7 +274,8 @@ export function useSync() {
     for (const t of local) map.set(`${t.entityType}:${t.entityId}`, t)
     for (const r of remote) {
       const key = `${r['entityType']}:${r['entityId']}`
-      if (!map.has(key)) {
+      const known = map.get(key)
+      if (!known || time(known.deletedAt) < time(r['deletedAt'])) {
         map.set(key, {
           entityType: r['entityType'] as TombstoneEntityType,
           entityId: r['entityId'] as string,
@@ -176,9 +285,12 @@ export function useSync() {
     }
     setJSON(TOMBSTONES_KEY, Array.from(map.values()))
 
-    const remoteKeys = new Set(remote.map((r) => `${r['entityType']}:${r['entityId']}`))
-    const toUpload = local.filter((t) => !remoteKeys.has(`${t.entityType}:${t.entityId}`))
-    await Promise.allSettled(toUpload.map((t) => pushTombstone(t)))
+    const remoteDates = new Map(remote.map((r) => [`${r['entityType']}:${r['entityId']}`, time(r['deletedAt'])]))
+    const toUpload = local.filter((t) => {
+      const remoteDate = remoteDates.get(`${t.entityType}:${t.entityId}`)
+      return remoteDate === undefined || remoteDate < time(t.deletedAt)
+    })
+    await uploadAll(toUpload, pushTombstone)
   }
 
   async function _mergeMigraines(userId: string): Promise<void> {
@@ -194,15 +306,20 @@ export function useSync() {
     const allLocalIds = new Set([...localMap.keys(), ...remoteMap.keys()])
     const mergedLocally: Migraine[] = []
     const toUpload: Migraine[] = []
+    const toDelete: string[] = []
+    const toUndelete: string[] = []
 
     for (const localId of allLocalIds) {
       const local = localMap.get(localId)
       const remote = remoteMap.get(localId)
 
       if (deletedIds.has(localId)) {
-        // supprimée quelque part : jamais résurrectée, et on nettoie la copie distante orpheline
-        if (remote) void pb.collection('migraines').delete(remote['id'] as string).catch(() => {})
-        continue
+        if (isDeleted(localId, Math.max(time(local?.updatedAt), time(remote?.['localUpdatedAt'])))) {
+          // supprimée quelque part : jamais résurrectée, et on nettoie la copie distante orpheline
+          if (remote) toDelete.push(remote['id'] as string)
+          continue
+        }
+        toUndelete.push(localId)
       }
 
       if (local && remote) {
@@ -221,17 +338,15 @@ export function useSync() {
 
     setJSON('migraines', mergedLocally)
 
-    await Promise.allSettled(
-      toUpload.map(async (m) => {
-        const payload = { ...migraineToRemote(m), userId }
-        const remote = remoteMap.get(m.id)
-        if (remote) {
-          await pb.collection('migraines').update(remote['id'] as string, payload)
-        } else {
-          await pb.collection('migraines').create(payload)
-        }
-      })
-    )
+    for (const id of toUndelete) clearTombstone('migraine', id)
+
+    const results = await Promise.allSettled([
+      uploadAll(toUpload, pushMigraine),
+      uploadAll(toDelete, (id) => pb.collection('migraines').delete(id)),
+      uploadAll(toUndelete, (id) => deleteTombstoneRemote('migraine', id)),
+    ])
+    const failed = results.find((r) => r.status === 'rejected')
+    if (failed) throw failed.reason
   }
 
   async function _mergeMedocs(userId: string): Promise<void> {
@@ -246,78 +361,75 @@ export function useSync() {
 
     const allIds = new Set([...localMap.keys(), ...remoteMap.keys()])
     const toUpload: MedocFavori[] = []
+    const toDelete: string[] = []
+    const toAdd: RecordModel[] = []
+    // Dernière version commune à l'appareil et au serveur : elle indique lequel des deux a changé.
+    const synced = getJSON<Record<string, string>>(SYNCED_MEDOCS_KEY, {})
 
     for (const id of allIds) {
       const local = localMap.get(id)
       const remote = remoteMap.get(id)
 
       if (deletedIds.has(id)) {
-        if (remote) void pb.collection('medocs_favoris').delete(remote['id'] as string).catch(() => {})
+        if (remote) toDelete.push(remote.id)
         continue
       }
 
       if (local && remote) {
-        const mergedUsage = Math.max(local.usageCount, (remote['usageCount'] as number) ?? 0)
-        if (local.usageCount < mergedUsage) {
-          registerMedocUsage(local.nom, local.description)
+        const localPrint = medocFingerprint({ ...local })
+        const remotePrint = medocFingerprint(remote)
+        const changedElsewhere = localPrint !== remotePrint && synced[id] === localPrint
+        const merged: MedocFavori = {
+          ...local,
+          ...(changedElsewhere ? remoteMedocDetails(remote) : {}),
+          usageCount: Math.max(local.usageCount, (remote['usageCount'] as number) ?? 0),
         }
-
         const remotePeriods = (remote['treatmentPeriods'] as TreatmentPeriod[] | null) ?? []
         const mergedPeriods = mergeTreatmentPeriods(local.treatmentPeriods ?? [], remotePeriods)
-        if (JSON.stringify(mergedPeriods) !== JSON.stringify(local.treatmentPeriods ?? [])) {
-          setTreatmentPeriods(local.id, mergedPeriods)
-        }
+        if (local.treatmentPeriods || mergedPeriods.length > 0) merged.treatmentPeriods = mergedPeriods
+        localMap.set(id, merged)
 
-        toUpload.push({ ...local, usageCount: mergedUsage, treatmentPeriods: mergedPeriods })
-      } else if (local && !remote) {
+        const sameAsRemote =
+          medocFingerprint({ ...merged }) === remotePrint &&
+          merged.usageCount === ((remote['usageCount'] as number) ?? 0) &&
+          JSON.stringify(mergedPeriods) === JSON.stringify(remotePeriods)
+        if (sameAsRemote) synced[id] = remotePrint
+        else toUpload.push(merged)
+      } else if (local) {
         toUpload.push(local)
-      } else if (!local && remote) {
-        addMedocFavoriWithDetails({
-          id,
-          nom: remote['nom'] as string,
-          description: (remote['description'] as string) ?? undefined,
-          posologieParJour: (remote['posologieParJour'] as number) ?? undefined,
-          intervalleHeures: (remote['intervalleHeures'] as number) ?? undefined,
-          isLongTermTreatment: (remote['isLongTermTreatment'] as boolean) ?? undefined,
-          treatmentPeriods: (remote['treatmentPeriods'] as any) ?? undefined,
-          sideEffects: (remote['sideEffects'] as string) ?? undefined,
-          expectedEffects: (remote['expectedEffects'] as string) ?? undefined,
-        })
+      } else if (remote) {
+        toAdd.push(remote)
+        synced[id] = medocFingerprint(remote)
       }
     }
 
-    await Promise.allSettled(
-      toUpload.map(async (f) => {
-        const remote = remoteMap.get(f.id)
-        const payload = {
-          userId,
-          localId: f.id,
-          nom: f.nom,
-          description: f.description ?? null,
-          usageCount: f.usageCount,
-          posologieParJour: f.posologieParJour ?? null,
-          intervalleHeures: f.intervalleHeures ?? null,
-          isLongTermTreatment: f.isLongTermTreatment ?? null,
-          treatmentPeriods: f.treatmentPeriods ?? null,
-          sideEffects: f.sideEffects ?? null,
-          expectedEffects: f.expectedEffects ?? null,
-        }
-        if (remote) {
-          await pb.collection('medocs_favoris').update(remote['id'] as string, payload)
-        } else {
-          await pb.collection('medocs_favoris').create(payload)
-        }
+    setJSON(MEDOCS_KEY, localMedocs.map((f) => localMap.get(f.id) ?? f))
+    for (const remote of toAdd) {
+      addMedocFavoriWithDetails({
+        ...remoteMedocDetails(remote),
+        id: remote['localId'] as string,
+        usageCount: (remote['usageCount'] as number) ?? 0,
+        treatmentPeriods: (remote['treatmentPeriods'] as TreatmentPeriod[] | null) ?? undefined,
       })
-    )
+    }
+
+    const results = await Promise.allSettled([
+      uploadAll(toUpload, async (f) => {
+        const remote = remoteMap.get(f.id)
+        const payload = { ...medocToRemote(f), userId }
+        if (remote) await pb.collection('medocs_favoris').update(remote.id, payload)
+        else await pb.collection('medocs_favoris').create(payload)
+        synced[f.id] = medocFingerprint({ ...f })
+      }),
+      uploadAll(toDelete, (id) => pb.collection('medocs_favoris').delete(id)),
+    ])
+    setJSON(SYNCED_MEDOCS_KEY, synced)
+    const failed = results.find((r) => r.status === 'rejected')
+    if (failed) throw failed.reason
   }
 
   async function _mergePreferences(userId: string): Promise<void> {
-    let remotePrefs: RecordModel | null = null
-    try {
-      remotePrefs = await pb.collection('user_preferences').getFirstListItem(`userId="${userId}"`)
-    } catch {
-      // no remote prefs yet
-    }
+    const remotePrefs = await findFirst('user_preferences', `userId="${userId}"`)
 
     const localDeclencheurs = listDeclencheursFavoris()
     const localSymptomes = listSymptomesCustom()
@@ -372,8 +484,19 @@ export function useSync() {
   }
 
   async function startRealtimeSync(): Promise<void> {
-    if (!pb.authStore.isValid) return
-    void processOutbox()
+    if (!pb.authStore.isValid || realtimeStarting || realtimeUnsubscribers.length > 0) return
+    realtimeStarting = true
+    try {
+      await _subscribeAll()
+    } catch (err) {
+      stopRealtimeSync()
+      throw err
+    } finally {
+      realtimeStarting = false
+    }
+  }
+
+  async function _subscribeAll(): Promise<void> {
     const userId = pb.authStore.record!.id
     const migrainesStore = useMigrainesStore()
     const medocsStore = useMedocsFavorisStore()
@@ -381,11 +504,12 @@ export function useSync() {
     const symptStore = useSymptomesStore()
 
     // Migraines
-    const unsubMigraines = await pb.collection('migraines').subscribe('*', (e) => {
+    realtimeUnsubscribers.push(await pb.collection('migraines').subscribe('*', (e) => {
       if ((e.record['userId'] as string) !== userId) return
       if (e.action === 'create' || e.action === 'update') {
-        if (tombstonedIds('migraine').has(e.record['localId'] as string)) return
         const incoming = remoteToMigraine(e.record as unknown as Record<string, unknown>)
+        if (isDeleted(incoming.id, time(incoming.updatedAt))) return
+        clearTombstone('migraine', incoming.id)
         const existing = migrainesStore.getById(incoming.id)
         if (!existing || new Date(incoming.updatedAt) > new Date(existing.updatedAt)) {
           const all = listMigraines()
@@ -410,10 +534,10 @@ export function useSync() {
         migrainesStore.refresh()
         scheduleFlushToasts()
       }
-    })
+    }))
 
     // Médocs favoris
-    const unsubMedocs = await pb.collection('medocs_favoris').subscribe('*', (e) => {
+    realtimeUnsubscribers.push(await pb.collection('medocs_favoris').subscribe('*', (e) => {
       if ((e.record['userId'] as string) !== userId) return
       if (e.action === 'create' || e.action === 'update') {
         const id = e.record['localId'] as string
@@ -437,10 +561,10 @@ export function useSync() {
           scheduleFlushToasts()
         }
       }
-    })
+    }))
 
     // Préférences (déclencheurs + symptômes)
-    const unsubPrefs = await pb.collection('user_preferences').subscribe('*', (e) => {
+    realtimeUnsubscribers.push(await pb.collection('user_preferences').subscribe('*', (e) => {
       if ((e.record['userId'] as string) !== userId) return
       const deletedDeclIds = tombstonedIds('declencheur')
       const deletedSymptIds = tombstonedIds('symptome')
@@ -480,21 +604,27 @@ export function useSync() {
       declStore.refresh()
       symptStore.refresh()
       if (diffAccumulator.catalogueItems.length > 0) scheduleFlushToasts()
-    })
+    }))
 
     // Tombstones : propage immédiatement une suppression faite sur un autre appareil,
     // sans attendre le prochain merge complet au login/reconnexion.
-    const unsubTombstones = await pb.collection('tombstones').subscribe('*', (e) => {
+    realtimeUnsubscribers.push(await pb.collection('tombstones').subscribe('*', (e) => {
       if ((e.record['userId'] as string) !== userId) return
-      if (e.action !== 'create') return
       const entityType = e.record['entityType'] as TombstoneEntityType
       const entityId = e.record['entityId'] as string
       const deletedAt = e.record['deletedAt'] as string
-
-      const local = listTombstones()
-      if (!local.some((t) => t.entityType === entityType && t.entityId === entityId)) {
-        setJSON(TOMBSTONES_KEY, [...local, { entityType, entityId, deletedAt }])
+      if (e.action === 'delete') {
+        // suppression annulée sur un autre appareil
+        clearTombstone(entityType, entityId)
+        return
       }
+
+      if (entityType === 'migraine') {
+        const local = listMigraines().find((m) => m.id === entityId)
+        if (local && time(local.updatedAt) > time(deletedAt)) return
+      }
+      clearTombstone(entityType, entityId)
+      setJSON(TOMBSTONES_KEY, [...listTombstones(), { entityType, entityId, deletedAt }])
 
       if (entityType === 'migraine') {
         setJSON('migraines', listMigraines().filter((m) => m.id !== entityId))
@@ -509,9 +639,7 @@ export function useSync() {
         setJSON(SYMPTOMES_KEY, listSymptomesCustom().filter((s) => s.id !== entityId))
         symptStore.refresh()
       }
-    })
-
-    realtimeUnsubscribers.push(unsubMigraines, unsubMedocs, unsubPrefs, unsubTombstones)
+    }))
   }
 
   function stopRealtimeSync(): void {
@@ -524,5 +652,5 @@ export function useSync() {
     diffAccumulator = { migrainesAdded: [], migrainesModified: [], migrainesRemoved: [], catalogueItems: [] }
   }
 
-  return { mergeOnLogin, refreshFromRemote, startRealtimeSync, stopRealtimeSync }
+  return { mergeOnLogin, syncNow, startRealtimeSync, stopRealtimeSync }
 }

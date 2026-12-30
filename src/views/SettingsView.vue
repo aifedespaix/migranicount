@@ -109,6 +109,23 @@
       </div>
     </section>
 
+    <section>
+      <h2>Version de l'appli</h2>
+      <p class="version-line">Version du {{ versionLabel }}</p>
+      <p class="version-line" role="status">{{ updateLabel }}</p>
+      <div class="data-actions">
+        <button
+          type="button"
+          class="action-btn"
+          :disabled="appUpdate.phase === 'checking'"
+          @click="checkForUpdate"
+        >
+          Vérifier la mise à jour
+        </button>
+      </div>
+      <p class="version-line">La mise à jour ne touche pas à tes migraines. Ne vide pas les données du site : tu perdrais celles qui ne sont pas synchronisées.</p>
+    </section>
+
     <ConfirmDialog
       v-if="pending"
       title="Remplacer tes données ?"
@@ -132,6 +149,7 @@ import { exportAll, importAll, parseExport } from '../storage/migraineRepository
 import { useSettingsStore } from '../stores/settings'
 import { useMigrainesStore } from '../stores/migraines'
 import { useAuthStore } from '../stores/auth'
+import { APP_VERSION, appUpdate, checkForUpdate } from '../lib/appUpdate'
 import { plural } from '../utils/text'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 
@@ -141,10 +159,21 @@ const auth = useAuthStore()
 const pending = ref<{ json: string; count: number } | null>(null)
 const importError = ref('')
 
+const versionLabel = new Date(APP_VERSION).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
+const updateLabel = computed(() => {
+  switch (appUpdate.phase) {
+    case 'current': return "✓ L'appli est à jour."
+    case 'checking': return 'Vérification…'
+    case 'updating': return "Nouvelle version trouvée. L'appli va se recharger toute seule. Sinon, ferme-la et rouvre-la."
+    case 'offline': return "Impossible de vérifier pour l'instant."
+    default: return 'Mise à jour pas encore vérifiée.'
+  }
+})
+
 const importMessage = computed(() => {
   const current = plural(migraines.migraines.length, 'crise actuelle sera remplacée', 'crises actuelles seront remplacées')
   const cloud = auth.isLoggedIn
-    ? " Ton compte est connecté : les crises déjà présentes dans le cloud reviendront à la prochaine synchronisation, et celles que tu avais supprimées ne seront pas rétablies."
+    ? " Ton compte est connecté : les crises déjà présentes dans le cloud reviendront à la prochaine synchronisation, et celles du fichier que tu avais supprimées seront rétablies."
     : ''
   return `${current} par ${plural(pending.value?.count ?? 0, 'crise')} du fichier.${cloud}`
 })
@@ -197,6 +226,11 @@ h1 {
   margin: 0 0 1rem;
   font-size: 1.5rem;
   letter-spacing: normal;
+}
+.version-line {
+  margin: 0 0 0.6rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
 }
 section {
   margin-bottom: 2rem;

@@ -1,6 +1,7 @@
 <template>
   <HeaderNav @add="openForm" :has-draft="hasDraft" :is-catalog-open="catalogOpen" @catalog="toggleCatalog" />
   <main class="app-main">
+    <SyncBanner />
     <OngoingMigraineBanner @edit="editId = $event" />
     <div class="app-view" ref="mainRef">
       <RouterView v-slot="{ Component }">
@@ -36,16 +37,16 @@ import { useSwipe } from '@vueuse/core'
 import HeaderNav from './components/HeaderNav.vue'
 import BottomNav from './components/BottomNav.vue'
 import MigraineFormModal from './components/MigraineForm/MigraineFormModal.vue'
+import SyncBanner from './components/SyncBanner.vue'
 import OngoingMigraineBanner from './components/OngoingMigraineBanner.vue'
 import CatalogModal from './components/CatalogModal.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import ToastContainer from './components/ToastContainer.vue'
 import AnalyticsNotice from './components/AnalyticsNotice.vue'
 import { useSettingsStore } from './stores/settings'
-import { useToastStore } from './stores/toast'
 import { useAnalytics } from './composables/useAnalytics'
 import { hasSavedDraft, clearDraft } from './components/MigraineForm/draft'
-import { pb } from './lib/pocketbase'
+import { syncStatus } from './lib/syncStatus'
 import { useSync } from './composables/useSync'
 
 useSettingsStore()
@@ -53,25 +54,37 @@ useAnalytics()
 
 const sync = useSync()
 
-function onVisibilityChange() {
-  if (document.visibilityState === 'visible' && pb.authStore.isValid) {
-    sync.refreshFromRemote().catch((err) => {
-      console.error(err)
-      toastStore.add({ message: 'Échec de la synchronisation avec le cloud.', type: 'danger' })
-    })
-  }
+const TICK_MS = 60_000
+const TICKS_WHEN_SYNCED = 5
+let ticks = 0
+let timer: ReturnType<typeof setInterval> | undefined
+
+function syncIfVisible() {
+  if (document.visibilityState !== 'visible') return
+  ticks = 0
+  void sync.syncNow()
+}
+
+/** Rattrape ce que le temps réel aurait manqué : chaque minute après un échec, sinon toutes les 5. */
+function onTick() {
+  ticks += 1
+  if (syncStatus.phase !== 'synced' || ticks >= TICKS_WHEN_SYNCED) syncIfVisible()
 }
 
 onMounted(() => {
-  document.addEventListener('visibilitychange', onVisibilityChange)
+  syncIfVisible()
+  timer = setInterval(onTick, TICK_MS)
+  document.addEventListener('visibilitychange', syncIfVisible)
+  window.addEventListener('online', syncIfVisible)
 })
 
 onUnmounted(() => {
-  document.removeEventListener('visibilitychange', onVisibilityChange)
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', syncIfVisible)
+  window.removeEventListener('online', syncIfVisible)
 })
 
 const router = useRouter()
-const toastStore = useToastStore()
 const formOpen = ref(false)
 const catalogOpen = ref(false)
 const editId = ref<string | null>(null)

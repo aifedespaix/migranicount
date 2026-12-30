@@ -116,7 +116,7 @@ export const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  if (to.meta.requiresAuth && !pb.authStore.isValid) {
+  if (to.meta.requiresAuth && !pb.authStore.record) {
     return { name: 'stats' }
   }
 })

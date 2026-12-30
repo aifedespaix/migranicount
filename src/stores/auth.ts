@@ -3,6 +3,8 @@ import type { RecordModel } from 'pocketbase'
 import { computed, ref } from 'vue'
 import { clearPrefsCache } from '../lib/pbSync'
 import { pb } from '../lib/pocketbase'
+import { resetSession } from '../lib/session'
+import { resetSyncStatus, syncStatus } from '../lib/syncStatus'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<RecordModel | null>(pb.authStore.record)
@@ -12,19 +14,17 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = record as RecordModel | null
   })
 
+  /** Lève une erreur si la connexion n'aboutit pas. */
   async function login(): Promise<void> {
-    try {
-      await pb.collection('users').authWithOAuth2({ provider: 'google' });
-    } catch (err) {
-      console.error("Détails complets de l'erreur :", err);
-      if ((err as any).data && (err as any).data.data) {
-          console.error("Erreurs de validation de champs :", (err as any).data.data);
-      }
-    }
+    await pb.collection('users').authWithOAuth2({ provider: 'google' })
+    resetSession()
+    syncStatus.sessionExpired = false
   }
 
   function logout(): void {
     clearPrefsCache()
+    resetSession()
+    resetSyncStatus()
     pb.authStore.clear()
   }
 

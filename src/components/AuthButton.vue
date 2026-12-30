@@ -6,9 +6,9 @@
       type="button"
       class="auth-login-btn"
       :disabled="loading"
-      :title="error ? error : 'Se connecter avec Google'"
+      title="Se connecter avec Google"
       :aria-label="'Se connecter avec Google'"
-      @click="handleLogin"
+      @click="login"
     >
       <Loader2 v-if="loading" :size="14" class="spin" />
       <LogIn v-else :size="14" />
@@ -21,13 +21,18 @@
         type="button"
         class="user-avatar-btn"
         :title="displayName"
-        :aria-label="`Compte : ${displayName}`"
+        :aria-label="`Compte : ${displayName}. ${label}`"
         @click="toggleMenu"
       >
         {{ initial }}
+        <span v-if="tone === 'warning'" class="user-avatar-alert" aria-hidden="true"></span>
       </button>
       <div v-if="showMenu" class="auth-dropdown" role="menu">
         <span class="auth-dropdown-name">{{ displayName }}</span>
+        <span class="auth-dropdown-sync">{{ label }}</span>
+        <button v-if="expired" type="button" class="auth-dropdown-btn" role="menuitem" @click="reconnect">
+          Se reconnecter
+        </button>
         <button type="button" class="auth-dropdown-btn" role="menuitem" @click="navigateToProfil">
           Mon profil
         </button>
@@ -56,14 +61,18 @@ import { useRouter } from 'vue-router'
 import { LogIn, Loader2 } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { useSync } from '../composables/useSync'
+import { useLogin } from '../composables/useLogin'
+import { useSyncLabel } from '../composables/useSyncLabel'
+import { syncStatus } from '../lib/syncStatus'
 import ConfirmDialog from './ConfirmDialog.vue'
 
 const authStore = useAuthStore()
 const sync = useSync()
 const router = useRouter()
 
-const loading = ref(false)
-const error = ref('')
+const { loading, login } = useLogin()
+const { tone, label } = useSyncLabel()
+const expired = computed(() => syncStatus.sessionExpired)
 const showMenu = ref(false)
 const showLogoutDialog = ref(false)
 const wrapperRef = ref<HTMLElement | null>(null)
@@ -82,21 +91,9 @@ const initial = computed(() =>
   (displayName.value || '?').charAt(0).toUpperCase()
 )
 
-async function handleLogin() {
-  loading.value = true
-  error.value = ''
-  try {
-    await authStore.login()
-    await sync.mergeOnLogin()
-    await sync.startRealtimeSync()
-  } catch (e) {
-    error.value = 'Connexion échouée'
-    console.error('Auth error:', e)
-    // Reset error after 3s
-    setTimeout(() => { error.value = '' }, 3000)
-  } finally {
-    loading.value = false
-  }
+function reconnect() {
+  showMenu.value = false
+  void login()
 }
 
 function openLogoutDialog() {
@@ -131,7 +128,27 @@ function toggleMenu() {
   position: relative;
 }
 
+.user-avatar-alert {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color-danger);
+  border: 2px solid var(--color-surface);
+}
+
+.auth-dropdown-sync {
+  max-width: 14rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--color-text);
+}
+
 .user-avatar-btn {
+  position: relative;
   width: 32px;
   height: 32px;
   border-radius: 50%;
