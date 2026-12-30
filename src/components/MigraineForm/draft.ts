@@ -1,5 +1,5 @@
 import { getJSON, setJSON } from '../../storage/storage'
-import { getMigraine } from '../../storage/migraineRepository'
+import { getMigraine, withMergesApplied } from '../../storage/migraineRepository'
 import { todayISO, nowHHmm } from '../../utils/date'
 import type { Migraine } from '../../types/migraine'
 
@@ -28,7 +28,7 @@ export function emptyDraft(): MigraineDraft {
  *  pu être corrigée ou terminée depuis. */
 export function loadDraft(): MigraineDraft {
   const draft = getJSON<MigraineDraft>(DRAFT_KEY, emptyDraft())
-  if (!draft.id) return draft
+  if (!draft.id) return withMergesApplied(draft)
   return getMigraine(draft.id) ?? emptyDraft()
 }
 

@@ -17,6 +17,7 @@ Un champ seul (renommer un symptôme) se modifie sur place. Un choix de date ou 
 | Stats, Liste, Catalogue, Réglages, Profil | pages | pages | on y reste |
 | Ajouter ou modifier une crise | fenêtre plein écran | **page** `/crise` | huit étapes |
 | Crises en double | fenêtre plein écran | **page** `/doublons` | choisir, comparer, passer à la suivante |
+| Fusionner des doublons du catalogue | n'existait pas | **page** `/fusion` | choisir, comparer, passer au suivant |
 | Ajouter un médicament | fenêtre, puis une seconde par-dessus | une seule fenêtre | formulaire court |
 | Modifier un médicament | formulaire dans la liste | **fenêtre**, la même que l'ajout | même geste, même forme |
 | Nouveau médicament pendant la saisie | ajout direct, nom seul | **fenêtre** par-dessus la saisie | formulaire court et facultatif |

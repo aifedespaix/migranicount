@@ -11,6 +11,19 @@ export interface CatalogueDiff {
   items: string[]
 }
 
+/** Ce que l'utilisateur lit d'une crise. Une fusion du catalogue faite sur un autre appareil renvoie
+ *  toutes les crises concernées : une fois appliquée ici aussi, il n'y a rien de nouveau à signaler. */
+export function sameMigraine(a: Migraine, b: Migraine): boolean {
+  const ids = (tags: CatalogTag[]) => (tags ?? []).map((t) => t.id).sort()
+  const view = (m: Migraine) =>
+    JSON.stringify([
+      m.date, m.heureDebut, m.heureFin || null, m.intensite, m.avortee, m.zone || null, m.notes || '',
+      ids(m.symptomes), ids(m.declencheurs),
+      (m.medocs ?? []).map((p) => [p.id, p.medocId, p.heure, p.soulagement ?? null]),
+    ])
+  return view(a) === view(b)
+}
+
 export function computeMigrainesDiff(before: Migraine[], after: Migraine[]): MigrainesDiff {
   const beforeMap = new Map(before.map((m) => [m.id, m]))
   const afterMap = new Map(after.map((m) => [m.id, m]))
@@ -23,7 +36,7 @@ export function computeMigrainesDiff(before: Migraine[], after: Migraine[]): Mig
     const prev = beforeMap.get(id)
     if (!prev) {
       added.push(m)
-    } else if (m.updatedAt !== prev.updatedAt) {
+    } else if (m.updatedAt !== prev.updatedAt && !sameMigraine(m, prev)) {
       modified.push(m)
     }
   }

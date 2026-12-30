@@ -44,10 +44,16 @@ describe('computeMigrainesDiff', () => {
 
   it('détecte les modifications (updatedAt plus récent)', () => {
     const before = [makeMigraine('a', '2024-06-01', '2024-01-01T00:00:00Z')]
-    const after = [makeMigraine('a', '2024-06-01', '2024-06-01T12:00:00Z')]
+    const after = [{ ...makeMigraine('a', '2024-06-01', '2024-06-01T12:00:00Z'), intensite: 9 }]
     const diff = computeMigrainesDiff(before, after)
     expect(diff.modified).toHaveLength(1)
     expect(diff.modified[0].id).toBe('a')
+  })
+
+  it('ne signale pas une crise renvoyée à l’identique (fusion du catalogue faite ailleurs)', () => {
+    const before = [makeMigraine('a', '2024-06-01', '2024-01-01T00:00:00Z')]
+    const after = [makeMigraine('a', '2024-06-01', '2024-06-01T12:00:00Z')]
+    expect(computeMigrainesDiff(before, after).modified).toHaveLength(0)
   })
 
   it('ignore les enregistrements inchangés', () => {

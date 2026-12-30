@@ -11,11 +11,14 @@
         <dd>{{ medoc.intervalleHeures }} h entre deux prises</dd>
       </div>
     </dl>
+    <p v-if="medoc.nomOrigine" class="origin">Noté à l'origine : {{ medoc.nomOrigine }}</p>
+    <MedocEffects :nom="medoc.nom" class="effects" />
   </AppSheet>
 </template>
 
 <script setup lang="ts">
 import AppSheet from './AppSheet.vue'
+import MedocEffects from './MedocEffects.vue'
 import { plural } from '../utils/text'
 import type { MedocPris } from '../types/migraine'
 
@@ -34,6 +37,14 @@ dl {
   padding: 0.25rem 0.9rem;
   border-radius: 0.75rem;
   background: var(--color-bg);
+}
+.origin {
+  margin: 0.75rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.88rem;
+}
+.effects {
+  margin-top: 1rem;
 }
 dl > div {
   display: flex;

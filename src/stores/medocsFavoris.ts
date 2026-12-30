@@ -10,6 +10,7 @@ import {
   renameMedocFavori,
   addMedocFavoriWithDetails,
   updateMedocFavoriDetails,
+  replaceMedocFavori,
   addTreatmentPeriod as repoAddTreatmentPeriod,
   updateTreatmentPeriod as repoUpdateTreatmentPeriod,
   removeTreatmentPeriod as repoRemoveTreatmentPeriod,
@@ -76,6 +77,13 @@ export const useMedocsFavorisStore = defineStore('medocsFavoris', () => {
     pushIfOnline(favoris.value.find((f) => f.id === id))
   }
 
+  /** Remplace toute la fiche d'un coup. */
+  function replace(medoc: MedocFavori): void {
+    replaceMedocFavori(medoc)
+    favoris.value = listMedocsFavoris()
+    pushIfOnline(medoc)
+  }
+
   function refresh(): void {
     favoris.value = listMedocsFavoris()
   }
@@ -135,6 +143,7 @@ export const useMedocsFavorisStore = defineStore('medocsFavoris', () => {
     deleteMedoc,
     restore,
     renameMedoc,
+    replace,
     refresh,
     addFromDefault,
     updateDetails,

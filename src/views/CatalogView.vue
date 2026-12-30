@@ -61,6 +61,16 @@
         </AppButton>
       </form>
     </div>
+    <DuplicatesNotice v-if="duplicateCount" :count="duplicateCount" class="catalog-duplicates" @open="openMerge">
+      {{ plural(duplicateCount, "doublon possible", "doublons possibles") }} dans cette rubrique.
+    </DuplicatesNotice>
+    <button v-else type="button" class="catalog-merge-btn" @click="openMerge">
+      <Merge :size="15" aria-hidden="true" />
+      Fusionner deux éléments
+    </button>
+    <p v-if="tabIndex > 0" class="catalog-legend">
+      <Lock :size="12" aria-hidden="true" /> fourni par l'appli, non modifiable
+    </p>
     <div class="catalog-panel" role="tabpanel">
       <!-- Médicaments -->
       <div v-if="tabIndex === 0">
@@ -234,15 +244,11 @@
             <template v-else>
               <div class="catalog-item-info">
                 <span class="catalog-item-nom">{{ tag.nom }}</span>
-                <span
-                  v-if="symptomes.isDefault(tag.id)"
-                  class="catalog-item-badge"
-                  >défaut</span
-                >
+                
               </div>
-              <div class="catalog-item-actions">
+              <DefaultMark v-if="symptomes.isDefault(tag.id)" class="catalog-item-lock" />
+              <div v-else class="catalog-item-actions">
                 <button
-                  v-if="!symptomes.isDefault(tag.id)"
                   type="button"
                   class="icon-action-btn"
                   title="Renommer"
@@ -251,7 +257,6 @@
                   <Pencil :size="15" />
                 </button>
                 <button
-                  v-if="!symptomes.isDefault(tag.id)"
                   type="button"
                   class="icon-action-btn icon-action-btn--danger"
                   title="Supprimer"
@@ -274,15 +279,11 @@
           >
             <div class="catalog-item-info">
               <span class="catalog-item-nom">{{ tag.nom }}</span>
-              <span
-                v-if="declencheurs.isDefault(tag.id)"
-                class="catalog-item-badge"
-                >défaut</span
-              >
+              
             </div>
-            <div class="catalog-item-actions">
+            <DefaultMark v-if="declencheurs.isDefault(tag.id)" class="catalog-item-lock" />
+            <div v-else class="catalog-item-actions">
               <button
-                v-if="!declencheurs.isDefault(tag.id)"
                 type="button"
                 class="icon-action-btn icon-action-btn--danger"
                 title="Supprimer"
@@ -316,6 +317,8 @@
 <script setup lang="ts">
 import {
   Heart,
+  Lock,
+  Merge,
   Pencil,
   Pill,
   Plus,
@@ -324,15 +327,20 @@ import {
   Zap,
 } from "lucide-vue-next";
 import AppButton from "../components/AppButton.vue";
+import DefaultMark from "../components/DefaultMark.vue";
+import DuplicatesNotice from "../components/DuplicatesNotice.vue";
 import UnsavedChangesDialog from "../components/UnsavedChangesDialog.vue";
 import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
+import { useCatalogMergeStore } from "../stores/catalogMerge";
+import { CATALOG_TYPES } from "../lib/catalogMerges";
 import { useDeclencheursStore } from "../stores/declencheurs";
 import { useMedocsFavorisStore } from "../stores/medocsFavoris";
 import { useSymptomesStore } from "../stores/symptomes";
 import { useToastStore } from "../stores/toast";
 import type { MedocFavori, CatalogTag } from "../types/migraine";
 import { formatPeriod } from "../utils/period";
-import { capitalizeFirstLetter } from "../utils/text";
+import { capitalizeFirstLetter, plural } from "../utils/text";
 import MedocSheet from "../components/MedocSheet.vue";
 
 const medocs = useMedocsFavorisStore();
@@ -359,6 +367,18 @@ function goToTab(i: number) {
   guardAction(() => {
     tabIndex.value = i;
   });
+}
+
+// ─── Doublons ─────────────────────────────────────────────────────────────
+
+const router = useRouter();
+const mergeStore = useCatalogMergeStore();
+// Même ordre que les rubriques ci-dessus.
+const catalogType = computed(() => CATALOG_TYPES[tabIndex.value]);
+const duplicateCount = computed(() => mergeStore.groups[catalogType.value].length);
+
+function openMerge() {
+  guardAction(() => void router.push({ name: "fusion", query: { type: catalogType.value } }));
 }
 
 // ─── Médicaments ──────────────────────────────────────────────────────────
@@ -648,6 +668,34 @@ h1 {
 }
 .catalog-item-desc--muted {
   font-style: italic;
+}
+.catalog-item-lock {
+  align-self: flex-start;
+  padding: 0.35rem;
+}
+.catalog-duplicates {
+  margin-bottom: 0.75rem;
+}
+.catalog-merge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.catalog-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0 0 0.5rem;
+  color: var(--color-muted);
+  font-size: 0.78rem;
 }
 .catalog-item-actions {
   display: flex;

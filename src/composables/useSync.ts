@@ -17,6 +17,7 @@ import { hasOpenOverlay, onTaskPage } from './useOverlay'
 import {
   computeMigrainesDiff,
   computeCatalogueDiff,
+  sameMigraine,
   buildSyncToasts,
   type MigrainesDiff,
   type CatalogueDiff,
@@ -29,6 +30,9 @@ import {
   listTombstones,
   addMedocFavoriWithDetails,
   clearTombstone,
+  withMergesApplied,
+  applyMerges,
+  adoptDefaults,
 } from '../storage/migraineRepository'
 import { processOutbox, listOutbox } from '../lib/syncOutbox'
 import { hasNewerPeriods, mergeTreatmentPeriods } from '../lib/periodMerge'
@@ -338,6 +342,8 @@ export function useSync() {
       const remoteDate = remoteDates.get(`${t.entityType}:${t.entityId}`)
       return remoteDate === undefined || remoteDate < time(t.deletedAt)
     })
+    // Avant de comparer les crises : celles de l'appareil et du serveur doivent parler des mêmes éléments.
+    applyMerges()
     await uploadAll(toUpload, pushTombstone)
   }
 
@@ -374,14 +380,14 @@ export function useSync() {
       if (local && remote) {
         const localDate = new Date(local.updatedAt).getTime()
         const remoteDate = new Date((remote['localUpdatedAt'] as string) || 0).getTime()
-        const winner = localDate >= remoteDate ? local : remoteToMigraine(remote)
+        const winner = localDate >= remoteDate ? local : withMergesApplied(remoteToMigraine(remote))
         mergedLocally.push(winner)
         if (localDate > remoteDate) toUpload.push(winner)
       } else if (local && !remote) {
         mergedLocally.push(local)
         toUpload.push(local)
       } else if (!local && remote) {
-        mergedLocally.push(remoteToMigraine(remote))
+        mergedLocally.push(withMergesApplied(remoteToMigraine(remote)))
       }
     }
 
@@ -481,6 +487,14 @@ export function useSync() {
   async function _mergePreferences(userId: string): Promise<void> {
     const remotePrefs = await findFirst('user_preferences', `userId="${userId}"`)
 
+    if (remotePrefs) {
+      adoptDefaults('declencheur', normalizeCatalogTags(remotePrefs['declencheursFavoris']))
+      adoptDefaults('symptome', normalizeCatalogTags(remotePrefs['symptomesCustom']))
+    }
+    adoptDefaults('declencheur', listDeclencheursFavoris())
+    adoptDefaults('symptome', listSymptomesCustom())
+    applyMerges()
+
     const localDeclencheurs = listDeclencheursFavoris()
     const localSymptomes = listSymptomesCustom()
     const localSettings = getJSON<{ theme: string; dyslexicFont: string }>(SETTINGS_KEY, {
@@ -558,7 +572,7 @@ export function useSync() {
     realtimeUnsubscribers.push(await pb.collection('migraines').subscribe('*', (e) => {
       if ((e.record['userId'] as string) !== userId) return
       if (e.action === 'create' || e.action === 'update') {
-        const incoming = remoteToMigraine(e.record as unknown as Record<string, unknown>)
+        const incoming = withMergesApplied(remoteToMigraine(e.record as unknown as Record<string, unknown>))
         if (isDeleted(incoming.id, time(incoming.updatedAt))) return
         clearTombstone('migraine', incoming.id)
         const existing = migrainesStore.getById(incoming.id)
@@ -566,6 +580,12 @@ export function useSync() {
           const all = listMigraines()
           const idx = all.findIndex((m) => m.id === incoming.id)
           const isNew = idx < 0
+          if (existing && sameMigraine(existing, incoming)) {
+            all[idx] = incoming
+            setJSON('migraines', all)
+            migrainesStore.refresh()
+            return
+          }
           if (isNew) {
             all.push(incoming)
             diffAccumulator.migrainesAdded.push(incoming)
@@ -626,6 +646,9 @@ export function useSync() {
     // Préférences (déclencheurs + symptômes)
     realtimeUnsubscribers.push(await pb.collection('user_preferences').subscribe('*', (e) => {
       if ((e.record['userId'] as string) !== userId) return
+      adoptDefaults('declencheur', normalizeCatalogTags(e.record['declencheursFavoris']))
+      adoptDefaults('symptome', normalizeCatalogTags(e.record['symptomesCustom']))
+      applyMerges()
       const deletedDeclIds = tombstonedIds('declencheur')
       const deletedSymptIds = tombstonedIds('symptome')
       const remoteDeclencheurs = normalizeCatalogTags(e.record['declencheursFavoris'])
@@ -698,6 +721,12 @@ export function useSync() {
         declStore.refresh()
       } else if (entityType === 'symptome') {
         setJSON(SYMPTOMES_KEY, listSymptomesCustom().filter((s) => s.id !== entityId))
+        symptStore.refresh()
+      } else if (entityType.startsWith('fusion-')) {
+        applyMerges()
+        migrainesStore.refresh()
+        medocsStore.refresh()
+        declStore.refresh()
         symptStore.refresh()
       }
     }))

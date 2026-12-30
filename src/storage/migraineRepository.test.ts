@@ -106,18 +106,18 @@ describe('deleteMedocFavori', () => {
 
 describe('registerDeclencheur', () => {
   it('adds a tag once, no duplicates, with a stable id', () => {
-    registerDeclencheur('stress')
-    registerDeclencheur('stress')
+    registerDeclencheur('Bruit de perceuse')
+    registerDeclencheur('Bruit de perceuse')
     const tags = listDeclencheursFavoris()
     expect(tags).toHaveLength(1)
-    expect(tags[0].nom).toBe('stress')
+    expect(tags[0].nom).toBe('Bruit de perceuse')
     expect(tags[0].id).toBeTruthy()
   })
 })
 
 describe('deleteDeclencheur', () => {
   it('removes by id', () => {
-    registerDeclencheur('stress')
+    registerDeclencheur('Bruit de perceuse')
     const id = listDeclencheursFavoris()[0].id
     deleteDeclencheur(id)
     expect(listDeclencheursFavoris()).toHaveLength(0)
@@ -155,13 +155,13 @@ describe('exportAll / importAll', () => {
       zone: null, declencheurs: [],
     })
     registerMedocUsage('Doliprane')
-    registerDeclencheur('stress')
+    registerDeclencheur('Bruit de perceuse')
     const json = exportAll()
     localStorage.clear()
     importAll(json)
     expect(listMigraines()).toHaveLength(1)
     expect(listMedocsFavoris()).toHaveLength(1)
-    expect(listDeclencheursFavoris().map((d) => d.nom)).toEqual(['stress'])
+    expect(listDeclencheursFavoris().map((d) => d.nom)).toEqual(['Bruit de perceuse'])
   })
 
   it('exporte aussi les symptômes personnalisés', () => {

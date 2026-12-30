@@ -4,7 +4,8 @@ import { DEFAULT_SYMPTOMES, DEFAULT_DECLENCHEURS } from '../data/defaultTags'
 import { normalizeCatalogTags, dedupeCatalogTags, normalizeNom } from '../lib/catalogTags'
 import { mergeTreatmentPeriods } from '../lib/periodMerge'
 import type { Migraine, MedocFavori, TreatmentPeriod, CatalogTag } from '../types/migraine'
-import type { Tombstone, TombstoneEntityType } from '../types/sync'
+import { decodeMerges, encodeMerge, mergeEntityType, mergeResolver, resolveRefs } from '../lib/catalogMerges'
+import type { CatalogType, Tombstone, TombstoneEntityType } from '../types/sync'
 
 const MIGRAINES_KEY = 'migraines'
 const MEDOCS_KEY = 'medocsFavoris'
@@ -12,7 +13,7 @@ const DECLENCHEURS_KEY = 'declencheursFavoris'
 const SYMPTOMES_KEY = 'symptomesCustom'
 const TOMBSTONES_KEY = 'tombstones'
 const SCHEMA_VERSION_KEY = 'schemaVersion'
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 6
 
 export function listTombstones(): Tombstone[] {
   return getJSON<Tombstone[]>(TOMBSTONES_KEY, [])
@@ -38,6 +39,67 @@ export function clearTombstone(entityType: TombstoneEntityType, entityId: string
     TOMBSTONES_KEY,
     listTombstones().filter((t) => !(t.entityType === entityType && t.entityId === entityId)),
   )
+}
+
+// ─── Fusions du catalogue ───────────────────────────────────────────────────
+
+export function recordMerge(type: CatalogType, from: string, to: CatalogTag): Tombstone {
+  return recordTombstone(mergeEntityType(type), encodeMerge(from, to.id, to.nom))
+}
+
+/** Id actuel d'un élément du catalogue, après d'éventuelles fusions. */
+export function currentCatalogId(type: CatalogType, id: string): string {
+  return mergeResolver(decodeMerges(listTombstones()))(type, id)?.id ?? id
+}
+
+/** Remplace dans une crise les éléments du catalogue qui ont été fusionnés. */
+export function withMergesApplied<T extends Pick<Migraine, 'medocs' | 'symptomes' | 'declencheurs'>>(m: T): T {
+  return resolveRefs(m, mergeResolver(decodeMerges(listTombstones())))
+}
+
+/** Applique à tout l'appareil les fusions connues : crises corrigées, éléments remplacés retirés du
+ *  catalogue. Les crises gardent leur date : ce n'est pas une saisie, chaque appareil fait le même calcul. */
+export function applyMerges(): void {
+  const merges = decodeMerges(listTombstones())
+  if (merges.length === 0) return
+  const resolve = mergeResolver(merges)
+  const migraines = getJSON<Migraine[]>(MIGRAINES_KEY, []).map(migrateMigraine)
+  const resolved = migraines.map((m) => resolveRefs(m, resolve))
+  if (resolved.some((m, i) => m !== migraines[i])) setJSON(MIGRAINES_KEY, resolved)
+  for (const [type, key] of CATALOG_KEYS) {
+    const items = getJSON<{ id: string }[]>(key, [])
+    const kept = items.filter((x) => {
+      const target = resolve(type, x.id)
+      return !target || target.id === x.id
+    })
+    if (kept.length !== items.length) setJSON(key, kept)
+  }
+}
+
+const CATALOG_KEYS: [CatalogType, string][] = [
+  ['medoc', MEDOCS_KEY],
+  ['symptome', SYMPTOMES_KEY],
+  ['declencheur', DECLENCHEURS_KEY],
+]
+
+/** Un tag de l'utilisateur qui porte le nom exact d'un élément par défaut devient cet élément. */
+export function adoptDefaults(type: 'symptome' | 'declencheur', tags: CatalogTag[]): void {
+  const defaults = type === 'symptome' ? DEFAULT_SYMPTOMES : DEFAULT_DECLENCHEURS
+  const byNom = new Map(defaults.map((d) => [normalizeNom(d.nom), d]))
+  const resolve = mergeResolver(decodeMerges(listTombstones()))
+  for (const tag of tags) {
+    const target = byNom.get(normalizeNom(tag?.nom))
+    if (!target || target.id === tag.id || resolve(type, tag.id)) continue
+    recordMerge(type, tag.id, target)
+    recordTombstone(type, tag.id)
+  }
+}
+
+/** De nouveaux éléments par défaut sont apparus : ceux que l'utilisateur avait déjà créés s'y rattachent. */
+function migrateToV6(): void {
+  adoptDefaults('symptome', getJSON<CatalogTag[]>(SYMPTOMES_KEY, []))
+  adoptDefaults('declencheur', getJSON<CatalogTag[]>(DECLENCHEURS_KEY, []))
+  applyMerges()
 }
 
 function migrateMigraine(m: any): Migraine {
@@ -217,6 +279,7 @@ function ensureMigrated(): void {
   if (version >= SCHEMA_VERSION) return
   if (version < 4) migrateToV4()
   if (version < 5) migrateToV5()
+  if (version < 6) migrateToV6()
   setJSON(SCHEMA_VERSION_KEY, SCHEMA_VERSION)
 }
 
@@ -231,7 +294,8 @@ export function getMigraine(id: string): Migraine | undefined {
 
 type MigraineInput = Omit<Migraine, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
 
-export function saveMigraine(input: MigraineInput): Migraine {
+export function saveMigraine(raw: MigraineInput): Migraine {
+  const input = withMergesApplied(raw)
   const all = listMigraines()
   const now = new Date().toISOString()
   const existingIndex = input.id ? all.findIndex((m) => m.id === input.id) : -1
@@ -266,7 +330,7 @@ function datedAfterDeletion(m: Migraine): Migraine {
 export function restoreMigraine(m: Migraine): Migraine {
   const all = listMigraines()
   const existing = all.find((x) => x.id === m.id)
-  const restored = datedAfterDeletion(m)
+  const restored = withMergesApplied(datedAfterDeletion(m))
   clearTombstone('migraine', m.id)
   if (existing) return existing
   setJSON(MIGRAINES_KEY, [...all, restored])
@@ -321,7 +385,7 @@ export function listDeclencheursFavoris(): CatalogTag[] {
 
 export function registerDeclencheur(nom: string): CatalogTag {
   const tags = listDeclencheursFavoris()
-  const existing = tags.find((t) => normalizeNom(t.nom) === normalizeNom(nom))
+  const existing = [...DEFAULT_DECLENCHEURS, ...tags].find((t) => normalizeNom(t.nom) === normalizeNom(nom))
   if (existing) return existing
   const created: CatalogTag = { id: newId(), nom }
   setJSON(DECLENCHEURS_KEY, [...tags, created])
@@ -363,7 +427,7 @@ export function listSymptomesCustom(): CatalogTag[] {
 
 export function addSymptomeCustom(nom: string): CatalogTag {
   const items = listSymptomesCustom()
-  const existing = items.find((s) => normalizeNom(s.nom) === normalizeNom(nom))
+  const existing = [...DEFAULT_SYMPTOMES, ...items].find((s) => normalizeNom(s.nom) === normalizeNom(nom))
   if (existing) return existing
   const created: CatalogTag = { id: newId(), nom }
   setJSON(SYMPTOMES_KEY, [...items, created])
@@ -410,6 +474,11 @@ export function addMedocFavoriWithDetails(
   setJSON(MEDOCS_KEY, favoris)
   clearTombstone('medoc', created.id)
   return created
+}
+
+/** Remplace la fiche d'un médicament du catalogue. */
+export function replaceMedocFavori(medoc: MedocFavori): void {
+  setJSON(MEDOCS_KEY, listMedocsFavoris().map((f) => (f.id === medoc.id ? medoc : f)))
 }
 
 export function updateMedocFavoriDetails(
@@ -503,6 +572,7 @@ export function parseExport(json: string): ExportFile {
  *  liste absente (ancien export) laisse celle de l'appareil intacte. */
 export function importAll(json: string): void {
   const data = parseExport(json)
+  const before = new Map(CATALOG_KEYS.map(([type, key]) => [type, getJSON<{ id: string }[]>(key, [])]))
   setJSON(MIGRAINES_KEY, data.migraines.map(datedAfterDeletion))
   // Une crise récupérée par import n'est plus supprimée : sans ça, la synchronisation l'effacerait.
   const imported = new Set(data.migraines.map((m) => m.id))
@@ -511,4 +581,15 @@ export function importAll(json: string): void {
   if (data.declencheursFavoris) setJSON(DECLENCHEURS_KEY, data.declencheursFavoris)
   if (data.symptomesCustom) setJSON(SYMPTOMES_KEY, data.symptomesCustom)
   setJSON(SCHEMA_VERSION_KEY, data.schemaVersion ?? SCHEMA_VERSION)
+  ensureMigrated()
+
+  // Un fichier plus ancien qu'une fusion ramène les éléments remplacés : garder ceux qui les remplacent.
+  const resolve = mergeResolver(decodeMerges(listTombstones()))
+  for (const [type, key] of CATALOG_KEYS) {
+    const items = getJSON<{ id: string }[]>(key, [])
+    const targets = new Set(items.map((x) => resolve(type, x.id)?.id))
+    const missing = before.get(type)!.filter((x) => targets.has(x.id) && !items.some((i) => i.id === x.id))
+    if (missing.length) setJSON(key, [...items, ...missing])
+  }
+  applyMerges()
 }

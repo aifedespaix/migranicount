@@ -76,6 +76,7 @@
         <span>Effets secondaires</span>
         <textarea v-model="form.sideEffects" class="field-input" rows="2" />
       </label>
+      <MedocEffects :nom="form.nom" />
 
       <TreatmentPeriods v-if="medoc && form.isLongTermTreatment" ref="periodsRef" :medoc-id="medoc.id" />
     </form>
@@ -106,6 +107,7 @@ import { computed, ref } from 'vue'
 import { ChevronRight, Plus, Search } from 'lucide-vue-next'
 import AppButton from './AppButton.vue'
 import AppSheet from './AppSheet.vue'
+import MedocEffects from './MedocEffects.vue'
 import TreatmentPeriods from './TreatmentPeriods.vue'
 import UnsavedChangesDialog from './UnsavedChangesDialog.vue'
 import { normalizeSearch, searchMedocs } from './MigraineForm/medocSearch'

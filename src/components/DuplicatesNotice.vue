@@ -1,7 +1,7 @@
 <template>
   <div v-if="count > 0" class="dup-notice" role="status">
     <span class="dup-text">
-      {{ plural(count, 'crise semble enregistrée', 'crises semblent enregistrées') }} plusieurs fois.
+      <slot>{{ plural(count, 'crise semble enregistrée', 'crises semblent enregistrées') }} plusieurs fois.</slot>
     </span>
     <button type="button" class="dup-btn" @click="$emit('open')">Comparer</button>
   </div>

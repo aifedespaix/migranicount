@@ -105,7 +105,7 @@
         <div class="prise-head">
           <span class="prise-nom">{{ p.nom }}</span>
           <button
-            v-if="p.description || p.posologieParJour || p.intervalleHeures"
+            v-if="p.description || p.posologieParJour || p.intervalleHeures || p.nomOrigine || referenceFor(p.nom)"
             type="button"
             class="prise-remove prise-info"
             :aria-label="`Fiche de ${p.nom}`"
@@ -168,6 +168,7 @@ import { defaultMedications, type DefaultMedication } from '../../data/defaultMe
 import { quickPickMedocs, searchMedocs } from './medocSearch'
 import TimeField from '../TimeField.vue'
 import MedocInfoSheet from '../MedocInfoSheet.vue'
+import { referenceFor } from '../../lib/molecules'
 import MedocSheet from '../MedocSheet.vue'
 import type { MigraineDraft } from './draft'
 import type { MedocFavori, MedocPris, Soulagement } from '../../types/migraine'
