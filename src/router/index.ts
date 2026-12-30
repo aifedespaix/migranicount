@@ -8,6 +8,7 @@ import ConfidentialiteView from '../views/ConfidentialiteView.vue'
 import MentionsLegalesView from '../views/MentionsLegalesView.vue'
 import DuplicatesView from '../views/DuplicatesView.vue'
 import CatalogMergeView from '../views/CatalogMergeView.vue'
+import MedicationView from '../views/MedicationView.vue'
 import MigraineView from '../views/MigraineView.vue'
 import ReportView from '../views/ReportView.vue'
 import { applySeo } from '../composables/useHead'
@@ -126,6 +127,19 @@ export const router = createRouter({
         seo: {
           title: 'Bilan pour le médecin',
           description: 'Préparez un bilan de vos migraines à montrer ou à envoyer à votre médecin.',
+          robots: 'noindex, nofollow',
+        },
+      },
+    },
+    {
+      path: '/medicament',
+      name: 'medicament',
+      component: MedicationView,
+      meta: {
+        task: true,
+        seo: {
+          title: 'Modifier un médicament',
+          description: 'Modifiez la fiche d’un médicament de votre catalogue Migracount.',
           robots: 'noindex, nofollow',
         },
       },

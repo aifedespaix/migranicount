@@ -1,12 +1,14 @@
 <template>
-  <section v-if="med?.source" class="effects">
-    <h3>Effets secondaires connus</h3>
-    <p>{{ med.sideEffects }}.</p>
+  <section v-if="med?.source && (!seriousOnly || med.seriousEffects)" class="effects">
+    <template v-if="!seriousOnly">
+      <h3>Effets secondaires connus</h3>
+      <p>{{ med.sideEffects }}.</p>
+    </template>
     <p v-if="med.seriousEffects" class="serious">
       <TriangleAlert :size="16" aria-hidden="true" />
       <span><strong>Demander un avis médical sans attendre :</strong> {{ med.seriousEffects }}.</span>
     </p>
-    <p class="source">
+    <p v-if="!seriousOnly" class="source">
       Résumé d'après <a :href="med.source.url" target="_blank" rel="noopener noreferrer">{{ med.source.nom }}</a>.
       Il ne remplace ni la notice complète, ni l'avis d'un médecin ou d'un pharmacien.
     </p>
@@ -18,7 +20,7 @@ import { computed } from 'vue'
 import { TriangleAlert } from 'lucide-vue-next'
 import { referenceFor } from '../lib/molecules'
 
-const props = defineProps<{ nom: string }>()
+const props = defineProps<{ nom: string; /** Effets courants et source déjà affichés ailleurs. */ seriousOnly?: boolean }>()
 const med = computed(() => referenceFor(props.nom))
 </script>
 
@@ -54,5 +56,8 @@ p {
 }
 a {
   color: inherit;
+}
+.effects > .serious:first-child {
+  margin-top: 0;
 }
 </style>

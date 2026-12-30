@@ -85,8 +85,7 @@ const MAIN: { key: ReportSection; label: string; detail: string }[] = [
 
 const showing = computed(() => route.query.vue === 'medecin')
 
-/** Du bilan à sa préparation, puis à la page d'où l'on vient. Pas `useLeavePage` : il ne sert qu'une
- *  fois, et passer du bilan à la préparation compte déjà comme un départ. */
+/** Du bilan à sa préparation, puis à la page d'où l'on vient. */
 function back() {
   const previous = history.state?.back
   if (showing.value) {

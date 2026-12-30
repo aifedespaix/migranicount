@@ -19,14 +19,20 @@ Un champ seul (renommer un symptôme) se modifie sur place. Un choix de date ou 
 | Crises en double | fenêtre plein écran | **page** `/doublons` | choisir, comparer, passer à la suivante |
 | Fusionner des doublons du catalogue | n'existait pas | **page** `/fusion` | choisir, comparer, passer au suivant |
 | Bilan pour le médecin | n'existait pas | **page** `/bilan`, puis `/bilan?vue=medecin` | choisir, puis montrer ou envoyer |
-| Ajouter un médicament | fenêtre, puis une seconde par-dessus | une seule fenêtre | formulaire court |
-| Modifier un médicament | formulaire dans la liste | **fenêtre**, la même que l'ajout | même geste, même forme |
-| Nouveau médicament pendant la saisie | ajout direct, nom seul | **fenêtre** par-dessus la saisie | formulaire court et facultatif |
+| Ajouter un médicament | fenêtre, puis une seconde par-dessus | une seule fenêtre | choisir un nom, vérifier l'essentiel |
+| Modifier un médicament | formulaire dans la liste, puis fenêtre | **page** `/medicament` : l'essentiel en haut, le reste dans des sections à ouvrir | trop de champs pour une fenêtre ; pas d'étapes, car on vient changer une seule chose |
+| Nouveau médicament pendant la saisie | ajout direct, nom seul | **fenêtre** par-dessus la saisie : nom, type, prises, délai | la crise d'abord ; le reste est déjà rempli ou se note plus tard |
 | Filtrer la liste | fenêtre | fenêtre, à droite sur PC | une action ; la liste reste derrière |
 | Fin de crise | fenêtre | fenêtre | une action |
 | Détail d'un graphique, traitement de fond | fenêtre centrée | fenêtre qui monte du bas | un coup d'œil |
 | Fiche d'un médicament | petit dialogue | fenêtre | un coup d'œil, rien à répondre |
 | Déconnexion, import, suppression du compte, saisie non enregistrée, reprise de saisie | dialogues | dialogues | une réponse est nécessaire |
+
+## Informations officielles des médicaments
+
+- `src/data/defaultMedications.ts` ne contient que ce que dit la source liée. Une valeur absente de la source reste vide.
+- Elles remplissent une fiche neuve. Dans une fiche existante, seulement les champs vides, et seulement à la demande (`src/lib/medocReference.ts`).
+- Si le nom annonce une autre dose que la source, prises et délai ne sont pas proposés.
 
 ## Messages
 

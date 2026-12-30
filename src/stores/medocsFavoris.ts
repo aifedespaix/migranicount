@@ -16,6 +16,7 @@ import {
   removeTreatmentPeriod as repoRemoveTreatmentPeriod,
   recordTombstone,
 } from '../storage/migraineRepository'
+import { missingValues, REFERENCE_FIELDS } from '../lib/medocReference'
 import { pb } from '../lib/pocketbase'
 import { enqueue } from '../lib/syncOutbox'
 import type { TreatmentPeriod, MedocFavori } from '../types/migraine'
@@ -84,6 +85,23 @@ export const useMedocsFavorisStore = defineStore('medocsFavoris', () => {
     pushIfOnline(medoc)
   }
 
+  /** Fiches dont des champs vides peuvent être remplis avec les informations officielles. */
+  const incomplete = computed(() => favoris.value.filter((f) => Object.keys(missingValues(f)).length > 0))
+
+  /** Remplit ces champs, sans toucher aux autres. Renvoie de quoi les vider à nouveau. */
+  function fillMissing(): () => void {
+    const filled = incomplete.value.map((f) => ({ id: f.id, values: missingValues(f) }))
+    const apply = (id: string, change: (f: MedocFavori) => Partial<MedocFavori>) => {
+      const current = favoris.value.find((f) => f.id === id)
+      if (current) replace({ ...current, ...change(current) })
+    }
+    filled.forEach(({ id, values }) => apply(id, () => values))
+    return () => filled.forEach(({ id, values }) => apply(id, (f) =>
+      // Une valeur changée entre-temps par l'utilisateur est gardée.
+      Object.fromEntries(REFERENCE_FIELDS.filter((k) => k in values && f[k] === values[k]).map((k) => [k, undefined])),
+    ))
+  }
+
   function refresh(): void {
     favoris.value = listMedocsFavoris()
   }
@@ -144,6 +162,8 @@ export const useMedocsFavorisStore = defineStore('medocsFavoris', () => {
     restore,
     renameMedoc,
     replace,
+    incomplete,
+    fillMissing,
     refresh,
     addFromDefault,
     updateDetails,
