@@ -2,7 +2,7 @@
  * Met PocketBase au niveau de scripts/pb-schema.mjs : crée ou ajoute ce qui manque, sans rien
  * retirer. Relançable sans risque. Une sauvegarde est faite sur le serveur avant tout changement.
  *
- *   npm run pb-init   à la main, avec PB_EMAIL et PB_PASSWORD dans .env
+ *   npm run pb-init   à la main, avec PB_ADMIN_EMAIL et PB_ADMIN_PASSWORD dans .env
  *   npm run build     à chaque mise en ligne (--deploy), si ces deux variables existent là où
  *                     l'appli est construite. Un échec arrête la mise en ligne : l'ancienne version
  *                     reste en place, plutôt qu'une nouvelle dont les données ne seraient pas gardées.
@@ -15,7 +15,9 @@ import PocketBase from 'pocketbase'
 import { planChanges } from './pb-schema.mjs'
 
 const PB_URL = process.env.PB_URL || 'https://api-migracount.aifedespaix.com/'
-const { PB_EMAIL, PB_PASSWORD } = process.env
+// Mêmes noms que sur le service PocketBase ; PB_EMAIL et PB_PASSWORD : anciens noms, pour un .env existant.
+const EMAIL = process.env.PB_ADMIN_EMAIL || process.env.PB_EMAIL
+const PASSWORD = process.env.PB_ADMIN_PASSWORD || process.env.PB_PASSWORD
 const deploying = process.argv.includes('--deploy')
 
 async function backup(pb) {
@@ -27,7 +29,7 @@ async function backup(pb) {
 
 async function main() {
   const pb = new PocketBase(PB_URL)
-  await pb.collection('_superusers').authWithPassword(PB_EMAIL, PB_PASSWORD)
+  await pb.collection('_superusers').authWithPassword(EMAIL, PASSWORD)
 
   const collections = await pb.collections.getFullList()
   const steps = planChanges(collections)
@@ -53,8 +55,8 @@ async function main() {
   }
 }
 
-if (!PB_EMAIL || !PB_PASSWORD) {
-  console.log('· PocketBase non vérifié : PB_EMAIL et PB_PASSWORD ne sont pas définis ici')
+if (!EMAIL || !PASSWORD) {
+  console.log('· PocketBase non vérifié : PB_ADMIN_EMAIL et PB_ADMIN_PASSWORD ne sont pas définis ici')
   process.exit(deploying ? 0 : 1)
 }
 
