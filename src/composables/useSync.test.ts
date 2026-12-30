@@ -5,11 +5,14 @@ const authRecordId = 'user1'
 let authValid = true
 
 const tombstonesCol = { getFullList: vi.fn() }
-const migrainesCol = { getFullList: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() }
+const migrainesCol = { getFullList: vi.fn(), getList: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() }
 const medocsCol = { getFullList: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() }
 const prefsCol = { getFirstListItem: vi.fn(), create: vi.fn(), update: vi.fn() }
 
+const usersCol = { authRefresh: vi.fn().mockResolvedValue({}) }
+
 const collections: Record<string, unknown> = {
+  users: usersCol,
   tombstones: tombstonesCol,
   migraines: migrainesCol,
   medocs_favoris: medocsCol,
@@ -27,6 +30,8 @@ vi.mock('../lib/pocketbase', () => ({
 
 import { useSync } from './useSync'
 import { useMigrainesStore } from '../stores/migraines'
+import { useUnseenStore } from '../stores/unseen'
+import { syncStatus } from '../lib/syncStatus'
 import { useToastStore } from '../stores/toast'
 import { listMigraines, listSymptomesCustom, addSymptomeCustom } from '../storage/migraineRepository'
 
@@ -54,6 +59,8 @@ beforeEach(() => {
   localStorage.clear()
   setActivePinia(createPinia())
   authValid = true
+  syncStatus.phase = 'idle'
+  syncStatus.lastSyncedAt = null
   vi.clearAllMocks()
 
   tombstonesCol.getFullList.mockRejectedValue(new Error('404: collection "tombstones" not found'))
@@ -112,5 +119,57 @@ describe('useSync _mergePreferences integrity', () => {
     expect(sympt.every((s) => typeof s.id === 'string' && s.id && typeof s.nom === 'string' && s.nom)).toBe(true)
     expect(sympt.map((s) => s.nom.toLowerCase()).sort()).toEqual(['osmophobie', 'photophobie'])
     expect(sympt.find((s) => s.nom === 'Photophobie')?.id).toBe(local.id)
+  })
+})
+
+describe('useSync nouveautés', () => {
+  it('la première synchronisation d\'un appareil ne signale rien', async () => {
+    await useSync().mergeOnLogin()
+    expect(listMigraines()).toHaveLength(1)
+    expect(useUnseenStore().count).toBe(0)
+  })
+
+  it('compte ensuite les crises arrivées d\'un autre appareil', async () => {
+    syncStatus.lastSyncedAt = '2026-01-01T00:00:00.000Z'
+    migrainesCol.getFullList.mockResolvedValue([remoteMigraine('m1'), remoteMigraine('m2')])
+    await useSync().mergeOnLogin()
+    expect(useUnseenStore().unseen).toEqual({ m1: 'added', m2: 'added' })
+  })
+
+  it('ne prend pas pour une nouveauté une crise saisie ici pendant la fusion', async () => {
+    syncStatus.lastSyncedAt = '2026-01-01T00:00:00.000Z'
+    migrainesCol.getFullList.mockResolvedValue([])
+    medocsCol.getFullList.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 5)) // les crises sont déjà fusionnées
+      const { id: _id, createdAt: _c, updatedAt: _u, ...input } = { ...localInput }
+      authValid = false // pas d'envoi : seul le décompte est testé
+      useMigrainesStore().save(input)
+      return []
+    })
+    await useSync().mergeOnLogin()
+    expect(listMigraines()).toHaveLength(1)
+    expect(useUnseenStore().count).toBe(0)
+  })
+})
+
+const localInput = {
+  id: '', createdAt: '', updatedAt: '', date: '2026-01-02', heureDebut: '09:00', heureFin: null, medocs: [],
+  intensite: 4, avortee: false as const, symptomes: [], zone: null, declencheurs: [],
+}
+
+describe('useSync checkForChanges', () => {
+  it('ne synchronise que si le serveur diffère de l\'appareil', async () => {
+    const sync = useSync()
+    await sync.mergeOnLogin()
+    migrainesCol.getFullList.mockClear()
+    syncStatus.phase = 'synced'
+
+    migrainesCol.getList.mockResolvedValue({ totalItems: 1, items: [{ localUpdatedAt: '2026-01-01T08:00:00.000Z' }] })
+    await sync.checkForChanges()
+    expect(migrainesCol.getFullList).not.toHaveBeenCalled()
+
+    migrainesCol.getList.mockResolvedValue({ totalItems: 1, items: [{ localUpdatedAt: '2026-01-01T09:00:00.000Z' }] })
+    await sync.checkForChanges()
+    expect(migrainesCol.getFullList).toHaveBeenCalledTimes(1)
   })
 })

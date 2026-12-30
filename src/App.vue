@@ -31,7 +31,7 @@
     @dismiss="showDraftDialog = false"
   />
   <ToastContainer />
-  <AnalyticsNotice />
+  <AnalyticsNotice v-if="!isTask" />
 </template>
 
 <script setup lang="ts">
@@ -52,7 +52,11 @@ import { useSettingsStore } from './stores/settings'
 import { useAnalytics } from './composables/useAnalytics'
 import { hasSavedDraft, clearDraft } from './components/MigraineForm/draft'
 import { overlaysSettled } from './composables/useOverlay'
+import { pb } from './lib/pocketbase'
 import { syncStatus } from './lib/syncStatus'
+import { storageKey } from './storage/storage'
+import { useMigrainesStore } from './stores/migraines'
+import { useUnseenStore } from './stores/unseen'
 import { useSync } from './composables/useSync'
 import { tabIndex } from './navigation'
 
@@ -61,8 +65,9 @@ useAnalytics()
 
 const sync = useSync()
 
-const TICK_MS = 60_000
-const TICKS_WHEN_SYNCED = 5
+const TICK_MS = 20_000
+const TICKS_PER_MINUTE = 3
+const TICKS_WHEN_SYNCED = 5 * TICKS_PER_MINUTE
 let ticks = 0
 let timer: ReturnType<typeof setInterval> | undefined
 
@@ -72,10 +77,21 @@ function syncIfVisible() {
   void sync.syncNow()
 }
 
-/** Rattrape ce que le temps réel aurait manqué : chaque minute après un échec, sinon toutes les 5. */
+/** Rattrape ce que le temps réel aurait manqué. Synchronisation complète chaque minute après un échec,
+ *  sinon toutes les 5 ; entre-temps, un contrôle léger, plus fréquent si le temps réel est coupé. */
 function onTick() {
   ticks += 1
-  if (syncStatus.phase !== 'synced' || ticks >= TICKS_WHEN_SYNCED) syncIfVisible()
+  const everyMinute = ticks % TICKS_PER_MINUTE === 0
+  if (ticks >= TICKS_WHEN_SYNCED || (syncStatus.phase !== 'synced' && everyMinute)) syncIfVisible()
+  else if (document.visibilityState === 'visible' && (everyMinute || !pb.realtime.isConnected)) {
+    void sync.checkForChanges()
+  }
+}
+
+/** Un autre onglet a écrit des données : les afficher ici aussi. */
+function onStorage(e: StorageEvent) {
+  if (e.key === storageKey('migraines')) useMigrainesStore().refresh()
+  else if (e.key === storageKey('unseenMigraines')) useUnseenStore().refresh()
 }
 
 onMounted(() => {
@@ -83,12 +99,14 @@ onMounted(() => {
   timer = setInterval(onTick, TICK_MS)
   document.addEventListener('visibilitychange', syncIfVisible)
   window.addEventListener('online', syncIfVisible)
+  window.addEventListener('storage', onStorage)
 })
 
 onUnmounted(() => {
   clearInterval(timer)
   document.removeEventListener('visibilitychange', syncIfVisible)
   window.removeEventListener('online', syncIfVisible)
+  window.removeEventListener('storage', onStorage)
 })
 
 const route = useRoute()

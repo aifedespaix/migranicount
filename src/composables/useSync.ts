@@ -12,10 +12,14 @@ import { useDeclencheursStore } from '../stores/declencheurs'
 import { useSymptomesStore } from '../stores/symptomes'
 import { useSettingsStore } from '../stores/settings'
 import { useToastStore } from '../stores/toast'
+import { useUnseenStore } from '../stores/unseen'
+import { hasOpenOverlay, onTaskPage } from './useOverlay'
 import {
   computeMigrainesDiff,
   computeCatalogueDiff,
   buildSyncToasts,
+  type MigrainesDiff,
+  type CatalogueDiff,
 } from '../lib/syncDiff'
 import {
   listMigraines,
@@ -27,7 +31,7 @@ import {
   clearTombstone,
 } from '../storage/migraineRepository'
 import { processOutbox, listOutbox } from '../lib/syncOutbox'
-import { mergeTreatmentPeriods } from '../lib/periodMerge'
+import { hasNewerPeriods, mergeTreatmentPeriods } from '../lib/periodMerge'
 import { mergeCatalogTags, normalizeCatalogTags, normalizeNom } from '../lib/catalogTags'
 import { DEFAULT_SYMPTOMES, DEFAULT_DECLENCHEURS } from '../data/defaultTags'
 import { getJSON, setJSON } from '../storage/storage'
@@ -94,11 +98,27 @@ let mergeInFlight = false
 let syncInFlight: Promise<void> | null = null
 let realtimeStarting = false
 let lastFailureMessage = ''
+let followUpTimer: ReturnType<typeof setTimeout> | null = null
+const FOLLOW_UP_MS = 1500
+
+/** Annonce ce qui vient d'un autre appareil. Une saisie ou une fenêtre ouverte n'est pas dérangée :
+ *  la pastille du menu suffit. */
+function announce(migrainesDiff: MigrainesDiff, catalogueDiff: CatalogueDiff): void {
+  if (hasOpenOverlay() || onTaskPage()) return
+  const toastStore = useToastStore()
+  for (const message of buildSyncToasts(migrainesDiff, catalogueDiff)) toastStore.add({ message, type: 'success' })
+}
+
+function recordNews(diff: MigrainesDiff): void {
+  const unseen = useUnseenStore()
+  unseen.add(diff.added.map((m) => m.id), 'added')
+  unseen.add(diff.modified.map((m) => m.id), 'modified')
+  for (const m of diff.removed) unseen.forget(m.id)
+}
 
 function scheduleFlushToasts() {
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = setTimeout(() => {
-    const toastStore = useToastStore()
     const migrainesDiff = {
       added: diffAccumulator.migrainesAdded,
       modified: diffAccumulator.migrainesModified,
@@ -108,10 +128,7 @@ function scheduleFlushToasts() {
       total: diffAccumulator.catalogueItems.length,
       items: diffAccumulator.catalogueItems,
     }
-    const msgs = buildSyncToasts(migrainesDiff, catalogueDiff)
-    for (const msg of msgs) {
-      toastStore.add({ message: msg, type: 'success' })
-    }
+    announce(migrainesDiff, catalogueDiff)
     diffAccumulator = { migrainesAdded: [], migrainesModified: [], migrainesRemoved: [], catalogueItems: [] }
     flushTimer = null
   }, 300)
@@ -162,16 +179,21 @@ export function useSync() {
     if (mergeInFlight) return result
     mergeInFlight = true
     try {
-      const beforeMigraines = listMigraines()
       const beforeMedocs = listMedocsFavoris()
       const beforeDecl = listDeclencheursFavoris()
       const beforeSympt = listSymptomesCustom()
+
+      let migrainesDiff: MigrainesDiff = { added: [], modified: [], removed: [] }
 
       // Chaque étape est isolée : l'échec de l'une (ex. collection distante absente)
       // ne doit pas empêcher les autres de se synchroniser.
       await _runMergeStep('tombstones', () => _mergeTombstones(userId), result)
       await Promise.all([
-        _runMergeStep('migraines', () => _mergeMigraines(userId), result),
+        _runMergeStep('migraines', () => _mergeMigraines(userId, (diff) => {
+          migrainesDiff = diff
+          // Première synchronisation de l'appareil : tout arrive d'un coup, rien n'est une nouveauté.
+          if (syncStatus.lastSyncedAt) recordNews(diff)
+        }), result),
         _runMergeStep('medocs', () => _mergeMedocs(userId), result),
         _runMergeStep('preferences', () => _mergePreferences(userId), result),
       ])
@@ -181,22 +203,17 @@ export function useSync() {
       useDeclencheursStore().refresh()
       useSymptomesStore().refresh()
 
-      const afterMigraines = listMigraines()
       const afterMedocs = listMedocsFavoris()
       const afterDecl = listDeclencheursFavoris()
       const afterSympt = listSymptomesCustom()
 
-      const migrainesDiff = computeMigrainesDiff(beforeMigraines, afterMigraines)
       const catalogueDiff = computeCatalogueDiff(
         beforeMedocs, afterMedocs,
         beforeDecl, afterDecl,
         beforeSympt, afterSympt,
       )
-      const msgs = buildSyncToasts(migrainesDiff, catalogueDiff)
+      announce(migrainesDiff, catalogueDiff)
       const toastStore = useToastStore()
-      for (const msg of msgs) {
-        toastStore.add({ message: msg, type: 'success' })
-      }
       const failure = result.failedSteps.length > 0
         ? `Échec de synchronisation (${result.failedSteps.join(', ')}). Nouvel essai automatique.`
         : ''
@@ -262,6 +279,37 @@ export function useSync() {
     startRealtimeSync().catch((err) => console.error('Sync: temps réel indisponible', err))
   }
 
+  /**
+   * Contrôle léger : compare le nombre de crises et la dernière modification avec le serveur, et ne
+   * lance une synchronisation que s'ils diffèrent. Prend le relais quand le temps réel est coupé.
+   */
+  async function checkForChanges(): Promise<void> {
+    if (syncStatus.phase !== 'synced' || listOutbox().length > 0 || !pb.authStore.isValid) return
+    const userId = pb.authStore.record!.id
+    let page
+    try {
+      page = await pb.collection('migraines').getList(1, 1, {
+        filter: `userId="${userId}"`,
+        sort: '-localUpdatedAt',
+        fields: 'localUpdatedAt',
+      })
+    } catch {
+      return // la synchronisation périodique signalera la panne si elle dure
+    }
+    const local = listMigraines()
+    const latest = Math.max(0, ...local.map((m) => time(m.updatedAt)))
+    if (page.totalItems !== local.length || time(page.items[0]?.['localUpdatedAt']) !== latest) await syncNow()
+  }
+
+  /** Synchronisation complète un peu plus tard, une seule pour une rafale de changements. */
+  function scheduleFollowUpSync(): void {
+    if (followUpTimer) clearTimeout(followUpTimer)
+    followUpTimer = setTimeout(() => {
+      followUpTimer = null
+      void syncNow()
+    }, FOLLOW_UP_MS)
+  }
+
   /** Fusionne les tombstones AVANT tout le reste : sans ça, un merge ne peut pas distinguer
    *  "jamais synchronisé" de "supprimé ailleurs pendant l'offline", et ressuscite les suppressions. */
   async function _mergeTombstones(userId: string): Promise<void> {
@@ -293,7 +341,8 @@ export function useSync() {
     await uploadAll(toUpload, pushTombstone)
   }
 
-  async function _mergeMigraines(userId: string): Promise<void> {
+  /** `onMerged` reçoit ce que le serveur a apporté, sans ce qui a pu être saisi ici pendant la fusion. */
+  async function _mergeMigraines(userId: string, onMerged: (diff: MigrainesDiff) => void): Promise<void> {
     const remoteMigraines: RecordModel[] = await pb.collection('migraines').getFullList({
       filter: `userId="${userId}"`,
     })
@@ -337,6 +386,7 @@ export function useSync() {
     }
 
     setJSON('migraines', mergedLocally)
+    onMerged(computeMigrainesDiff(localMigraines, mergedLocally))
 
     for (const id of toUndelete) clearTombstone('migraine', id)
 
@@ -502,6 +552,7 @@ export function useSync() {
     const medocsStore = useMedocsFavorisStore()
     const declStore = useDeclencheursStore()
     const symptStore = useSymptomesStore()
+    const unseen = useUnseenStore()
 
     // Migraines
     realtimeUnsubscribers.push(await pb.collection('migraines').subscribe('*', (e) => {
@@ -520,8 +571,10 @@ export function useSync() {
             diffAccumulator.migrainesAdded.push(incoming)
           } else {
             all[idx] = incoming
-            diffAccumulator.migrainesModified.push(incoming)
+            // Une saisie en cours ailleurs s'enregistre à chaque étape : ne l'annoncer qu'une fois.
+            if (!unseen.kindOf(incoming.id)) diffAccumulator.migrainesModified.push(incoming)
           }
+          unseen.add([incoming.id], isNew ? 'added' : 'modified')
           setJSON('migraines', all)
           migrainesStore.refresh()
           scheduleFlushToasts()
@@ -530,6 +583,7 @@ export function useSync() {
         const localId = e.record['localId'] as string
         const removed = listMigraines().find((m) => m.id === localId)
         if (removed) diffAccumulator.migrainesRemoved.push(removed)
+        unseen.forget(localId)
         setJSON('migraines', listMigraines().filter((m) => m.id !== localId))
         migrainesStore.refresh()
         scheduleFlushToasts()
@@ -559,6 +613,12 @@ export function useSync() {
           diffAccumulator.catalogueItems.push(`${nom} ajouté au catalogue`)
           medocsStore.refresh()
           scheduleFlushToasts()
+        } else if (
+          medocFingerprint({ ...existing }) !== medocFingerprint(e.record) ||
+          existing.usageCount < ((e.record['usageCount'] as number) ?? 0) ||
+          hasNewerPeriods(existing.treatmentPeriods, e.record['treatmentPeriods'] as TreatmentPeriod[] | null)
+        ) {
+          scheduleFollowUpSync() // la fusion complète sait lequel des deux appareils a raison
         }
       }
     }))
@@ -628,6 +688,7 @@ export function useSync() {
 
       if (entityType === 'migraine') {
         setJSON('migraines', listMigraines().filter((m) => m.id !== entityId))
+        unseen.forget(entityId)
         migrainesStore.refresh()
       } else if (entityType === 'medoc') {
         setJSON('medocsFavoris', listMedocsFavoris().filter((f) => f.id !== entityId))
@@ -640,6 +701,12 @@ export function useSync() {
         symptStore.refresh()
       }
     }))
+
+    // Abonné en dernier : ne se déclenche donc qu'aux reconnexions. Le serveur ne rejoue pas ce qui
+    // s'est passé pendant la coupure.
+    realtimeUnsubscribers.push(await pb.realtime.subscribe('PB_CONNECT', () => void syncNow()))
+    // Ce qui est arrivé entre la fusion et l'abonnement.
+    void checkForChanges()
   }
 
   function stopRealtimeSync(): void {
@@ -649,8 +716,12 @@ export function useSync() {
       clearTimeout(flushTimer)
       flushTimer = null
     }
+    if (followUpTimer) {
+      clearTimeout(followUpTimer)
+      followUpTimer = null
+    }
     diffAccumulator = { migrainesAdded: [], migrainesModified: [], migrainesRemoved: [], catalogueItems: [] }
   }
 
-  return { mergeOnLogin, syncNow, startRealtimeSync, stopRealtimeSync }
+  return { mergeOnLogin, syncNow, checkForChanges, startRealtimeSync, stopRealtimeSync }
 }

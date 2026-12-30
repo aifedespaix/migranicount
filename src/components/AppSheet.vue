@@ -1,8 +1,7 @@
 <template>
   <Teleport to="body">
-    <!-- Transition : la feuille redescend aussi quand son parent la retire simplement avec un v-if. -->
     <Transition name="sheet" appear>
-      <div class="sheet-backdrop" :class="{ side }" @click.self="$emit('close')" @pointerdown.stop @touchstart.stop>
+      <div ref="backdropRef" class="sheet-backdrop" :class="{ side }" @click.self="$emit('close')" @pointerdown.stop @touchstart.stop>
         <div
           ref="rootRef"
           class="sheet"
@@ -32,16 +31,18 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue'
 import { ArrowLeft } from 'lucide-vue-next'
 import AppModalCloseBtn from './AppModalCloseBtn.vue'
 import { useOverlay } from '../composables/useOverlay'
+import { playLeave } from '../utils/leaveMotion'
 
 // Fenêtre d'une action ou d'une consultation courte : voir docs/ux/pages-et-fenetres.md.
 // Mobile : monte du bas et se tire vers le bas pour fermer. PC : au centre, ou à droite avec `side`.
 const props = defineProps<{ title: string; subtitle?: string; wide?: boolean; side?: boolean; back?: boolean }>()
 const emit = defineEmits<{ close: []; back: [] }>()
 
+const backdropRef = ref<HTMLElement | null>(null)
 const rootRef = ref<HTMLElement | null>(null)
 const bodyRef = ref<HTMLElement | null>(null)
 useOverlay(() => (props.back ? emit('back') : emit('close')), rootRef)
@@ -112,6 +113,21 @@ onMounted(() => {
   el.addEventListener('touchcancel', onCancel)
 })
 
+// ─── Départ ─────────────────────────────────────────────────────────────────
+
+let leaving: { backdrop: HTMLElement; panel: HTMLElement; body: HTMLElement; scroll: number } | null = null
+onBeforeUnmount(() => {
+  const body = bodyRef.value!
+  leaving = { backdrop: backdropRef.value!, panel: rootRef.value!, body, scroll: body.scrollTop }
+})
+onUnmounted(() => {
+  if (!leaving) return
+  const mobile = window.matchMedia('(max-width: 767px)').matches
+  const out = mobile ? 'translateY(100%)' : props.side ? 'translateX(100%)' : 'translateY(1.5rem) scale(0.98)'
+  playLeave(leaving.backdrop, leaving.panel, out, mobile || props.side ? 200 : 120)
+  leaving.body.scrollTop = leaving.scroll
+})
+
 defineExpose({ scrollToTop: () => bodyRef.value?.scrollTo({ top: 0 }) })
 </script>
 
@@ -141,19 +157,13 @@ defineExpose({ scrollToTop: () => bodyRef.value?.scrollTo({ top: 0 }) })
 .sheet:not(.dragging) {
   transition: transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.sheet-enter-active,
-.sheet-leave-active {
+.sheet-enter-active {
   transition: background-color 0.26s ease;
 }
-.sheet-leave-active {
-  pointer-events: none;
-}
-.sheet-enter-from,
-.sheet-leave-to {
+.sheet-enter-from {
   background-color: transparent;
 }
-.sheet-enter-from .sheet,
-.sheet-leave-to .sheet {
+.sheet-enter-from .sheet {
   transform: translateY(100%);
 }
 .sheet-grabber {
@@ -234,12 +244,9 @@ defineExpose({ scrollToTop: () => bodyRef.value?.scrollTo({ top: 0 }) })
     border-radius: 1rem;
   }
   .sheet.wide { width: min(92vw, 860px); }
-  .sheet-enter-from .sheet,
-  .sheet-leave-to .sheet { transform: translateY(1.5rem); }
-  .sheet-enter-active,
-  .sheet-leave-active { transition: opacity 0.18s ease; }
-  .sheet-enter-from,
-  .sheet-leave-to { opacity: 0; }
+  .sheet-enter-from .sheet { transform: translateY(1.5rem); }
+  .sheet-enter-active { transition: opacity 0.18s ease; }
+  .sheet-enter-from { opacity: 0; }
 
   .sheet-backdrop.side { justify-content: flex-end; background: rgba(0, 0, 0, 0.25); }
   .side .sheet {
@@ -248,12 +255,10 @@ defineExpose({ scrollToTop: () => bodyRef.value?.scrollTo({ top: 0 }) })
     max-height: none;
     border-radius: 1rem 0 0 1rem;
   }
-  .side.sheet-enter-from .sheet,
-  .side.sheet-leave-to .sheet { transform: translateX(100%); }
+  .side.sheet-enter-from .sheet { transform: translateX(100%); }
 }
 @media (prefers-reduced-motion: reduce) {
   .sheet:not(.dragging),
-  .sheet-enter-active,
-  .sheet-leave-active { transition: none; }
+  .sheet-enter-active { transition: none; }
 }
 </style>

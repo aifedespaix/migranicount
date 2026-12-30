@@ -118,6 +118,7 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { User } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
+import { overlaysSettled } from '../composables/useOverlay'
 import { useSync } from '../composables/useSync'
 import { useMigrainesStore } from '../stores/migraines'
 import { useMedocsFavorisStore } from '../stores/medocsFavoris'
@@ -166,6 +167,7 @@ const deleteError = ref('')
 
 async function handleLogout() {
   showLogoutDialog.value = false
+  await overlaysSettled()
   sync.stopRealtimeSync()
   authStore.logout()
   router.push({ name: 'stats' })
@@ -180,6 +182,9 @@ async function handleDeleteAccount() {
   deleteError.value = ''
   try {
     await deleteAccount()
+    // La page reste montée derrière les autres : sans cela, le dialogue resterait ouvert.
+    showDeleteStep2.value = false
+    await overlaysSettled()
     router.push({ name: 'stats' })
   } catch (e) {
     if (e instanceof Error && e.message === 'DATA_CLEARED_BUT_ACCOUNT_REMAINS') {

@@ -35,6 +35,7 @@
         <span class="side-icon">
           <component :is="tab.icon" :size="22" aria-hidden="true" />
           <span v-if="tab.name === 'profil' && syncAlert" class="side-alert"></span>
+          <NewsBadge v-if="tab.name === 'liste'" class="side-news" />
         </span>
         <span class="side-label">{{ tab.label }}</span>
         <span v-if="tab.name === 'profil' && syncAlert" class="sr-only">, synchronisation à vérifier</span>
@@ -47,6 +48,7 @@
 import { computed, ref } from 'vue'
 import { PanelLeftClose, PanelLeftOpen, PencilLine, Plus } from 'lucide-vue-next'
 import { SIDEBAR_FOOT, SIDEBAR_MAIN, tabByName } from '../navigation'
+import NewsBadge from './NewsBadge.vue'
 import { useSyncAlert } from '../composables/useSyncLabel'
 
 const props = defineProps<{ hasDraft?: boolean }>()
@@ -168,6 +170,10 @@ function add() {
 }
 .side-gap {
   flex: 1;
+}
+.side-news {
+  top: -0.5rem;
+  left: 0.75rem;
 }
 .side-alert {
   position: absolute;

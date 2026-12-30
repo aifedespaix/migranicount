@@ -95,6 +95,11 @@ export function hasOpenOverlay(): boolean {
   return stack.length > 0
 }
 
+/** Une page de tâche (saisie, doublons) est affichée ; la classe est posée par App.vue. */
+export function onTaskPage(): boolean {
+  return document.documentElement.classList.contains('on-task')
+}
+
 /** Ajoute une fenêtre à la pile ; renvoie la fonction qui l'en retire. */
 export function pushOverlay(close: () => void, root?: Ref<HTMLElement | null>): () => void {
   if (!listening) {

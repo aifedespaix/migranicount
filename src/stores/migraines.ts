@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { listMigraines, saveMigraine, deleteMigraine, getMigraine, recordTombstone, restoreMigraine } from '../storage/migraineRepository'
+import { useUnseenStore } from './unseen'
 import { pb } from '../lib/pocketbase'
 import { enqueue } from '../lib/syncOutbox'
 import {
@@ -22,6 +23,7 @@ export const useMigrainesStore = defineStore('migraines', () => {
 
   function save(input: MigraineInput): Migraine {
     const result = saveMigraine(input)
+    useUnseenStore().forget(result.id)
     migraines.value = listMigraines()
     if (pb.authStore.isValid) enqueue({ type: 'migraine-upsert', migraine: result })
     return result
@@ -29,6 +31,7 @@ export const useMigrainesStore = defineStore('migraines', () => {
 
   function remove(id: string): void {
     deleteMigraine(id)
+    useUnseenStore().forget(id)
     const tombstone = recordTombstone('migraine', id)
     migraines.value = listMigraines()
     if (pb.authStore.isValid) enqueue({ type: 'migraine-delete', id, tombstone })

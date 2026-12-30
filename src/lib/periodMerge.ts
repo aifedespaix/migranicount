@@ -26,3 +26,9 @@ export function periodsOverlap(
   const bEnd = b.endDate ?? '9999-12-31'
   return a.startDate <= bEnd && b.startDate <= aEnd
 }
+
+/** Vrai si `remote` contient une période absente de `local`, ou modifiée plus récemment. */
+export function hasNewerPeriods(local?: TreatmentPeriod[] | null, remote?: TreatmentPeriod[] | null): boolean {
+  const known = new Map((local ?? []).map((p) => [p.id, new Date(p.updatedAt).getTime()]))
+  return (remote ?? []).some((p) => !known.has(p.id) || new Date(p.updatedAt).getTime() > known.get(p.id)!)
+}

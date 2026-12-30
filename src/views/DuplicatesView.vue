@@ -166,7 +166,17 @@ async function next(from: Migraine[]) {
   const all = store.duplicates
   const i = all.findIndex((g) => keyOf(g) === keyOf(from))
   const following = all[i + 1] ?? (i > 0 ? all[0] : undefined)
-  await router.replace({ name: 'doublons', query: following ? { id: following[0].id } : {} })
+  if (following) {
+    await router.replace({ name: 'doublons', query: { id: following[0].id } })
+  } else if (history.state?.back === '/doublons') {
+    // Venu de la vue d'ensemble : y revenir, plutôt que de l'empiler une seconde fois.
+    await new Promise<void>((done) => {
+      const off = router.afterEach(() => { off(); done() })
+      router.back()
+    })
+  } else {
+    await router.replace({ name: 'doublons' })
+  }
 }
 
 function apply(groups: DuplicateGroup[], message: string) {

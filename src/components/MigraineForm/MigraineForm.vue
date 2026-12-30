@@ -1,6 +1,6 @@
 <template>
   <TaskPage :title="title" back-label="Retour (ta saisie est conservée)" fill @back="finish(false)">
-    <template #header><SoftModeButton /></template>
+    <template #header><SoftModeButton class="soft-mode" /></template>
     <template #nav>
       <div ref="stepperNavRef" class="stepper-nav" role="tablist" aria-label="Étapes">
         <button
@@ -482,6 +482,10 @@ function executeDelete() {
 }
 @media (max-width: 1023px) {
   .app-btn { padding-inline: 0.5rem; }
+}
+/* L'en-tête de l'appli, visible dès cette largeur, a déjà ce bouton. */
+@media (min-width: 768px) {
+  .soft-mode { display: none; }
 }
 /* PC : les étapes se lisent en colonne à gauche, le contenu garde une largeur de lecture. */
 @media (min-width: 1024px) {

@@ -28,6 +28,13 @@
   /* Un pourcentage de marge se calcule sur la largeur de la page. */
   padding: 1.25rem var(--page-gutter) 2rem;
 }
+@media (min-width: 768px) {
+  /* La barre de défilement est au bord droit de la fenêtre ; sa place est réservée sur les pages
+     courtes aussi, pour que rien ne bouge d'une page à l'autre. */
+  .app-view .tab-pages .tab-page > * {
+    scrollbar-gutter: stable;
+  }
+}
 @media (max-width: 767px) {
   /* Le dernier élément doit pouvoir passer au-dessus du bouton « + ». */
   .app-view .tab-pages .tab-page > *,

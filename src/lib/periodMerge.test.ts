@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mergeTreatmentPeriods, periodsOverlap } from './periodMerge'
+import { hasNewerPeriods, mergeTreatmentPeriods, periodsOverlap } from './periodMerge'
 import type { TreatmentPeriod } from '../types/migraine'
 
 function period(overrides: Partial<TreatmentPeriod>): TreatmentPeriod {
@@ -81,5 +81,18 @@ describe('periodsOverlap', () => {
       { startDate: '2026-01-01', endDate: '2026-01-15' },
       { startDate: '2026-01-15', endDate: '2026-01-31' },
     )).toBe(true)
+  })
+})
+
+describe('hasNewerPeriods', () => {
+  const p = (id: string, updatedAt: string) => ({ id, startDate: '2026-01-01', endDate: null, updatedAt })
+  it('ignore l\'ordre et les périodes plus anciennes', () => {
+    const local = [p('a', '2026-01-02T00:00:00Z'), p('b', '2026-01-02T00:00:00Z')]
+    expect(hasNewerPeriods(local, [p('b', '2026-01-02T00:00:00Z'), p('a', '2026-01-01T00:00:00Z')])).toBe(false)
+    expect(hasNewerPeriods(local, null)).toBe(false)
+  })
+  it('repère une période inconnue ou plus récente', () => {
+    expect(hasNewerPeriods(undefined, [p('a', '2026-01-01T00:00:00Z')])).toBe(true)
+    expect(hasNewerPeriods([p('a', '2026-01-01T00:00:00Z')], [p('a', '2026-01-02T00:00:00Z')])).toBe(true)
   })
 })

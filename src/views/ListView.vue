@@ -1,5 +1,5 @@
 <template>
-  <div class="list-view">
+  <div ref="rootRef" class="list-view">
     <h1>Mes crises</h1>
 
     <div v-if="migraines.migraines.length === 0" class="empty-state">
@@ -31,6 +31,7 @@
           Filtrer
           <span v-if="chips.length" class="filter-badge" :aria-label="plural(chips.length, 'filtre actif', 'filtres actifs')">{{ chips.length }}</span>
         </button>
+        <NewsNotice :on-screen="onScreen" @show="showNextNews" />
       </div>
 
       <div v-if="isFiltered" class="active-filters">
@@ -67,7 +68,9 @@
             <MigraineListItem
               v-for="m in g.items"
               :key="m.id"
+              :data-migraine="m.id"
               :migraine="m"
+              :on-screen="onScreen"
               :duplicated="duplicatedIds.has(m.id)"
               @compare="openDuplicates(m.id)"
               @click="router.push({ name: 'crise', query: { id: m.id } })"
@@ -91,15 +94,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { useRouter } from "vue-router";
+import { computed, nextTick, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { Search, SlidersHorizontal, X } from "lucide-vue-next";
 import DuplicatesNotice from "../components/DuplicatesNotice.vue";
 import ListFiltersSheet from "../components/ListFiltersSheet.vue";
+import NewsNotice from "../components/NewsNotice.vue";
 import MigraineListItem from "../components/MigraineListItem.vue";
 import EndMigraineSheet from "../components/EndMigraineSheet.vue";
 import type { Migraine } from "../types/migraine";
 import { useMigrainesStore } from "../stores/migraines";
+import { useUnseenStore } from "../stores/unseen";
 import { formatMonth } from "../utils/date";
 import { plural } from "../utils/text";
 import {
@@ -113,6 +118,11 @@ import {
 
 const migraines = useMigrainesStore();
 const router = useRouter();
+const unseen = useUnseenStore();
+const route = useRoute();
+const rootRef = ref<HTMLElement | null>(null);
+/** Cette page reste montée derrière les autres. */
+const onScreen = computed(() => route.name === "liste");
 const ending = ref<Migraine | null>(null);
 const filters = ref<ListFilters>(emptyFilters());
 const filtersOpen = ref(false);
@@ -173,6 +183,23 @@ const months = computed(() => {
 
 function resetFilters() {
   filters.value = emptyFilters();
+}
+
+// En quittant la liste, ce qui y a été vu n'est plus signalé.
+watch(onScreen, (shown) => {
+  if (!shown) unseen.clearHighlights();
+});
+
+/** Amène à l'écran la première crise non vue, quitte à retirer les filtres qui la cachent. */
+async function showNextNews() {
+  const isNews = (m: Migraine) => !!unseen.unseen[m.id];
+  if (!filtered.value.some(isNews)) resetFilters();
+  const next = filtered.value.find(isNews);
+  if (!next) return;
+  await nextTick();
+  rootRef.value
+    ?.querySelector(`[data-migraine="${CSS.escape(next.id)}"]`)
+    ?.scrollIntoView({ block: "center" });
 }
 </script>
 

@@ -1,5 +1,5 @@
 <template>
-  <li class="migraine-card">
+  <li ref="cardRef" class="migraine-card" :class="{ 'migraine-card--news': news }">
     <div class="gutter" :style="{ background: intensityColorValue }"></div>
     <div class="card-body">
       <div class="card-header">
@@ -15,6 +15,7 @@
       </div>
 
       <div class="card-duration">
+        <span v-if="news" class="badge-news">{{ news === 'added' ? 'Nouvelle' : 'Modifiée' }}</span>
         <span v-if="!migraine.heureFin" class="badge-ongoing">En cours</span>
         <span v-else class="duration">{{ durationLabel(migraine) }}</span>
         <span v-if="migraine.avortee" class="badge-avortee">{{ migraine.avortee === true ? 'Stoppée net' : 'Stoppée net (probable)' }}</span>
@@ -59,8 +60,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useDocumentVisibility, useIntersectionObserver } from '@vueuse/core'
 import { formatDateWithYear, formatRelative, toISODate } from '../utils/date'
+import { useUnseenStore } from '../stores/unseen'
 import type { Migraine } from '../types/migraine'
 import { intensityColor as intensityColorFn } from '../utils/intensity'
 import { zoneLabel as zoneLabelFn } from '../utils/zone'
@@ -69,8 +72,33 @@ import { AlertCircle, Check, Copy } from 'lucide-vue-next'
 import { durationLabel } from '../utils/ongoing'
 import AppTooltip from './AppTooltip.vue'
 
-const props = defineProps<{ migraine: Migraine; duplicated?: boolean }>()
+const props = defineProps<{
+  migraine: Migraine
+  duplicated?: boolean
+  /** La liste est la page affichée. Elle reste montée derrière les autres : sans ça, une nouveauté
+   *  passerait pour vue sans l'avoir été. */
+  onScreen?: boolean
+}>()
 defineEmits<{ click: []; end: []; compare: [] }>()
+
+const unseenStore = useUnseenStore()
+const news = computed(() => unseenStore.kindOf(props.migraine.id))
+
+/** Temps passé à l'écran avant de compter comme vue : un défilement rapide ne suffit pas. */
+const SEEN_AFTER_MS = 1000
+const cardRef = ref<HTMLElement | null>(null)
+const inView = ref(false)
+const pageVisibility = useDocumentVisibility()
+useIntersectionObserver(cardRef, ([entry]) => { inView.value = entry.isIntersecting }, { threshold: 0.6 })
+watch(
+  () => props.onScreen && inView.value && pageVisibility.value === 'visible' && !!unseenStore.unseen[props.migraine.id],
+  (showing, _was, onCleanup) => {
+    if (!showing) return
+    const timer = setTimeout(() => unseenStore.markSeen(props.migraine.id), SEEN_AFTER_MS)
+    onCleanup(() => clearTimeout(timer))
+  },
+  { immediate: true },
+)
 
 const dateLabel = computed(() => formatDateWithYear(props.migraine.date))
 const recent = computed(() => {
@@ -186,6 +214,7 @@ const incompleteTooltip = computed(() => {
 }
 .card-duration {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
@@ -193,7 +222,19 @@ const incompleteTooltip = computed(() => {
   font-size: 0.82rem;
   color: var(--color-muted);
 }
+.migraine-card--news {
+  border-color: var(--color-accent);
+}
+.badge-news {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 1rem;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-weight: 600;
+}
 .badge-ongoing {
+  white-space: nowrap;
   font-size: 0.72rem;
   padding: 0.1rem 0.5rem;
   border-radius: 1rem;

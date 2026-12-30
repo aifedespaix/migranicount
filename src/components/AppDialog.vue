@@ -68,15 +68,10 @@ p {
   flex: 1 1 auto;
   min-height: 2.75rem;
 }
-.dialog-enter-active,
-.dialog-leave-active {
+.dialog-enter-active {
   transition: opacity 0.16s ease;
 }
-.dialog-leave-active {
-  pointer-events: none;
-}
-.dialog-enter-from,
-.dialog-leave-to {
+.dialog-enter-from {
   opacity: 0;
 }
 </style>
