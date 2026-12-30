@@ -3,6 +3,7 @@
     <div class="chart-detail-panel" role="dialog" aria-modal="true">
       <header class="chart-detail-header">
         <h2>{{ title }}</h2>
+        <p v-if="rangeLabel" class="chart-detail-range">{{ rangeLabel }}</p>
       </header>
 
       <div v-if="hasPeriodSelector" class="period-selector">
@@ -118,7 +119,7 @@ import MedicationChart from './MedicationChart.vue'
 import {
   frequencyTrendStats, intensityStats, durationStats, efficacyRanking,
   triggerFrequency, symptomFrequency, zoneDistribution, startHourDistribution,
-  weekdayDistribution, medicationDaysPerMonth, abortionRateByDelay, reliefStats,
+  weekdayDistribution, medicationDaysPerMonth, abortionRateByDelay, reliefStats, defaultPeriod,
   type Period, type Zone,
 } from '../../utils/stats'
 import { formatDuration, formatMonth } from '../../utils/date'
@@ -133,13 +134,14 @@ type ChartType =
 const props = defineProps<{
   chart: ChartType
   migraines: Migraine[]
-  initialPeriod?: Period
+  /** Période à laquelle les crises sont limitées, affichée sous le titre. */
+  rangeLabel?: string
   treatments?: TreatmentEntry[]
   selectedTreatments?: string[]
 }>()
 const emit = defineEmits<{ close: []; 'update:selectedTreatments': [string[]] }>()
 
-const localPeriod = ref<Period>(props.initialPeriod ?? 'month')
+const localPeriod = ref<Period>(defaultPeriod(props.migraines))
 const localSelected = ref<string[]>(props.selectedTreatments ?? props.treatments?.map((t) => t.name) ?? [])
 watch(() => props.selectedTreatments, (v) => { if (v) localSelected.value = v })
 function onSelectedChange(v: string[]) {
@@ -223,11 +225,17 @@ const bestDelay = computed(() => {
 }
 .chart-detail-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   padding: 1rem 1.5rem;
   border-bottom: 1px solid var(--color-muted);
   flex-shrink: 0;
+}
+.chart-detail-header h2 {
+  margin: 0;
+}
+.chart-detail-range {
+  font-size: 0.85rem;
+  color: var(--color-muted);
 }
 .period-selector {
   display: flex;
