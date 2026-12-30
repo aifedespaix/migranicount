@@ -98,7 +98,7 @@ src/
 │   ├── HeaderNav.vue        # Barre du haut (desktop + mobile)
 │   ├── BottomNav.vue        # Navigation bas (mobile uniquement)
 │   ├── MigraineForm/        # Formulaire 8 étapes + draft
-│   ├── charts/              # FrequencyChart, IntensityChart, ChartDetailModal
+│   ├── charts/              # FrequencyChart, IntensityChart, ChartDetailSheet
 │   └── ...                  # Autres composants (MigraineListItem, ToastContainer, …)
 ├── views/
 │   ├── StatsView.vue        # Page dashboard / statistiques
