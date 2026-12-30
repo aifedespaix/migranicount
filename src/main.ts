@@ -7,6 +7,7 @@ import { watchForUpdates } from './lib/appUpdate'
 import './style.css'
 import './styles/theme.css'
 import './styles/form.css'
+import './styles/layout.css'
 import './styles/fonts.css'
 
 const pinia = createPinia()

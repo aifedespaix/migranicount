@@ -1,5 +1,19 @@
 <template>
-  <div class="profile-view">
+  <div v-if="!authStore.isLoggedIn" class="profile-view">
+    <div class="profile-guest">
+      <div class="profile-avatar"><User :size="32" aria-hidden="true" /></div>
+      <h1>Mon profil</h1>
+      <p>
+        Connecte-toi pour retrouver tes migraines sur ton téléphone et ton ordinateur, et en garder
+        une copie si tu perds l'un des deux.
+      </p>
+      <LoginButton>Se connecter avec Google</LoginButton>
+      <p class="sync-detail">
+        Sans compte, tout reste sur cet appareil : {{ plural(migrainesStore.migraines.length, 'crise') }} pour l'instant.
+      </p>
+    </div>
+  </div>
+  <div v-else class="profile-view">
     <div class="profile-header">
       <div class="profile-avatar">{{ initial }}</div>
       <div class="profile-identity">
@@ -102,6 +116,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { User } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { useSync } from '../composables/useSync'
 import { useMigrainesStore } from '../stores/migraines'
@@ -111,6 +126,8 @@ import { useSyncLabel } from '../composables/useSyncLabel'
 import { syncStatus } from '../lib/syncStatus'
 import { averageIntensity } from '../utils/stats'
 import { deleteAccount } from '../lib/accountDeletion'
+import LoginButton from '../components/LoginButton.vue'
+import { plural } from '../utils/text'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import DeleteAccountDialog from '../components/DeleteAccountDialog.vue'
 
@@ -178,12 +195,25 @@ async function handleDeleteAccount() {
 
 <style scoped>
 .profile-view {
-  padding: 1.5rem 1.25rem 2rem;
-  max-width: 32rem;
-  margin: 0 auto;
   overflow-y: auto;
   height: 100%;
   box-sizing: border-box;
+}
+
+.profile-guest {
+  max-width: 26rem;
+  margin: 2rem auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  text-align: center;
+  line-height: 1.5;
+}
+.profile-guest h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: normal;
 }
 
 .profile-header {
@@ -235,6 +265,7 @@ async function handleDeleteAccount() {
 }
 
 .profile-section {
+  text-align: left;
   margin-bottom: 1.5rem;
 }
 
@@ -251,6 +282,9 @@ async function handleDeleteAccount() {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.75rem;
+}
+@media (min-width: 768px) {
+  .stats-grid { grid-template-columns: repeat(4, 1fr); }
 }
 
 .stat-card {
@@ -349,6 +383,10 @@ async function handleDeleteAccount() {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .danger-actions { flex-direction: row; }
 }
 
 .btn-danger-outline {

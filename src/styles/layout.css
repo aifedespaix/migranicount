@@ -1,0 +1,59 @@
+/* Coquille de l'appli : barre du bas sur mobile, menu à gauche dès 768 px, toujours déplié dès 1280 px. */
+:root {
+  --header-h: 3.5rem;
+  --bottom-nav-h: calc(4.25rem + env(safe-area-inset-bottom));
+  --side-nav-w: 0px;
+  /* Largeur commune à toutes les pages et à l'en-tête. */
+  --page-width: 60rem;
+  --page-gutter: max(1rem, calc((100% - var(--page-width)) / 2));
+}
+@media (min-width: 768px) {
+  :root {
+    --bottom-nav-h: 0px;
+    --side-nav-w: 4.5rem;
+    --page-gutter: max(1.5rem, calc((100% - var(--page-width)) / 2));
+  }
+}
+@media (min-width: 1280px) {
+  :root {
+    --side-nav-w: 14rem;
+  }
+}
+
+/* Marges des pages : la même règle pour toutes, quelle que soit la page. */
+.app-view .tab-pages .tab-page > *,
+.app-view .legal-page > * {
+  max-width: none;
+  margin: 0;
+  /* Un pourcentage de marge se calcule sur la largeur de la page. */
+  padding: 1.25rem var(--page-gutter) 2rem;
+}
+@media (max-width: 767px) {
+  /* Le dernier élément doit pouvoir passer au-dessus du bouton « + ». */
+  .app-view .tab-pages .tab-page > *,
+  .app-view .legal-page > * {
+    padding-bottom: 6rem;
+  }
+}
+
+.app-view .legal-page > * {
+  text-align: left;
+}
+.app-view .legal-page h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: normal;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

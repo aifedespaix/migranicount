@@ -42,7 +42,7 @@
             @before-enter="onBeforeEnter"
             @after-leave="onAfterLeave"
           >
-            <component :is="steps[stepIndex]" v-model="draft" :key="stepIndex" :edit-id="props.editId" @go="goToStep" @delete="executeDelete" @manage="showCatalog = true" />
+            <component :is="steps[stepIndex]" v-model="draft" :key="stepIndex" :edit-id="props.editId" @go="goToStep" @delete="executeDelete" />
           </Transition>
         </div>
       </div>
@@ -75,7 +75,6 @@
         </AppButton>
       </div>
     </div>
-    <CatalogModal v-if="showCatalog" class="form-catalog" @close="showCatalog = false" />
   </div>
 </template>
 
@@ -100,7 +99,6 @@ import { useMigrainesStore } from '../../stores/migraines'
 import { useToastStore } from '../../stores/toast'
 import { formatDateWithYear, formatMigraineTitleDate } from '../../utils/date'
 import { stepMissingCount } from '../../utils/stepValidation'
-import CatalogModal from '../CatalogModal.vue'
 import SoftModeButton from '../SoftModeButton.vue'
 import { useOverlay } from '../../composables/useOverlay'
 
@@ -117,8 +115,6 @@ const stepIcons = [Clock, Gauge, Pill, Heart, Brain, Zap, FileText, CheckSquare]
 const stepIndex = ref(props.editId ? steps.length - 1 : loadDraftStep())
 const draft = ref<MigraineDraft>(props.editId ? migraines.getById(props.editId)! : loadDraft())
 const sheetRef = ref<HTMLElement | null>(null)
-
-const showCatalog = ref(false)
 
 const progressPercent = computed(() => ((stepIndex.value + 1) / steps.length) * 100)
 const canSave = computed(() => canSaveDraft(draft.value))
@@ -262,7 +258,6 @@ function goToStep(i: number) {
 
 useSwipe(modalBodyRef, {
   onSwipeEnd(_event, direction) {
-    if (showCatalog.value) return
     if (direction === 'left') goNext()
     else if (direction === 'right') goPrev()
   },
@@ -455,11 +450,6 @@ function executeDelete() {
   border-top: 1px solid var(--color-bg);
   flex-shrink: 0;
 }
-/* Le répertoire s'ouvre par-dessus la saisie : il doit recouvrir la feuille, y compris sur desktop. */
-.form-catalog {
-  top: 0;
-  z-index: 35;
-}
 .action-nav,
 .action-save {
   flex: 1;
@@ -469,11 +459,6 @@ function executeDelete() {
 }
 .action-save--last {
   flex: 2;
-}
-@media (max-width: 1023px) {
-  .form-catalog :deep(.modal-sheet) {
-    height: 100dvh;
-  }
 }
 @media (min-width: 1024px) {
   .modal-backdrop {

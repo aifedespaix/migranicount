@@ -8,7 +8,7 @@
       <div class="panel-body">
         <p v-if="!results.length" class="empty-state">
           Aucune période de traitement enregistrée.<br />
-          Ajoute des périodes depuis le répertoire (icône livre).
+          Ajoute des périodes depuis la page Catalogue.
         </p>
 
         <div v-for="r in results" :key="r.medoc" class="result-card">

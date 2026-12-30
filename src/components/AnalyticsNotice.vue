@@ -49,7 +49,7 @@ function disable() {
 .analytics-notice {
   position: fixed;
   left: 50%;
-  bottom: calc(3.5rem + 0.75rem);
+  bottom: calc(var(--bottom-nav-h) + 5.25rem);
   transform: translateX(-50%);
   z-index: 40;
   width: min(92vw, 460px);
@@ -64,7 +64,7 @@ function disable() {
   border: 1px solid color-mix(in srgb, var(--color-muted) 25%, transparent);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .analytics-notice {
     left: auto;
     right: 1.5rem;
@@ -127,7 +127,7 @@ function disable() {
   transform: translateX(-50%) translateY(1rem);
   opacity: 0;
 }
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .notice-slide-enter-from,
   .notice-slide-leave-to {
     transform: translateY(1rem);

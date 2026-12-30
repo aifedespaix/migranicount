@@ -65,7 +65,7 @@
                 <span class="combobox-item-nom">Ajouter "{{ addComboInput }}" manuellement</span>
               </li>
               <li v-if="!filteredAddDropdown.length && !addComboInput.trim()" class="combobox-empty">
-                Tous les médicaments du catalogue sont déjà dans ton répertoire
+                Tous les médicaments proposés sont déjà dans ton catalogue
               </li>
             </ul>
           </div>
@@ -119,7 +119,7 @@
               @click="saveAndClose"
             >
               <Plus :size="13" />
-              Ajouter au répertoire
+              Ajouter au catalogue
             </button>
           </div>
         </div>
@@ -135,9 +135,9 @@
     <UnsavedChangesDialog
       v-if="showUnsavedDialog"
       title="Médicament non ajouté"
-      :message="`Tu as commencé à ajouter « ${addPendingForm?.nom || ''} » sans l'enregistrer dans ton répertoire.`"
+      :message="`Tu as commencé à ajouter « ${addPendingForm?.nom || ''} » sans l'enregistrer dans ton catalogue.`"
       stay-label="Continuer la saisie"
-      confirm-label="Ajouter au répertoire"
+      confirm-label="Ajouter au catalogue"
       discard-label="Quitter sans ajouter"
       @stay="onUnsavedStay"
       @confirm="onUnsavedConfirm"

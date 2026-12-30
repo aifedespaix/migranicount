@@ -80,7 +80,7 @@
           <button type="button" class="result-row result-row--create" @click="createAndAdd">
             <span class="result-text">
               <span class="result-nom">Ajouter « {{ createLabel }} »</span>
-              <span class="result-desc">Nouveau médicament, enregistré dans ton répertoire</span>
+              <span class="result-desc">Nouveau médicament, enregistré dans ton catalogue</span>
             </span>
             <span class="result-add"><Plus :size="15" /></span>
           </button>
@@ -151,18 +151,13 @@
       </div>
     </div>
 
-    <button type="button" class="manage-link" @click="$emit('manage')">
-      <Settings2 :size="15" />
-      Gérer mon répertoire de médicaments
-    </button>
-
     <MedocInfoDialog v-if="infoMedoc" :medoc="infoMedoc" @close="infoMedoc = null" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
-import { Plus, X, Search, Trash2, Settings2, Info } from 'lucide-vue-next'
+import { Plus, X, Search, Trash2, Info } from 'lucide-vue-next'
 import { newId } from '../../utils/uuid'
 import { addMinutesToHHmm, nowHHmm, todayISO } from '../../utils/date'
 import { capitalizeFirstLetter } from '../../utils/text'
@@ -176,7 +171,6 @@ import type { MigraineDraft } from './draft'
 import type { MedocFavori, MedocPris, Soulagement } from '../../types/migraine'
 
 const model = defineModel<MigraineDraft>({ required: true })
-defineEmits<{ manage: [] }>()
 
 const favoris = useMedocsFavorisStore()
 const toastStore = useToastStore()
@@ -581,21 +575,5 @@ function toggleSoulagement(index: number, value: Soulagement) {
 .segment.active {
   background: var(--color-accent);
   color: var(--color-accent-contrast);
-}
-.manage-link {
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 2.75rem;
-  padding: 0 0.75rem;
-  border: none;
-  background: none;
-  color: var(--color-muted);
-  font: inherit;
-  font-size: 0.85rem;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
 }
 </style>
