@@ -113,4 +113,25 @@ describe('syncOutbox', () => {
     await processOutbox()
     expect(patchPreferences).toHaveBeenCalledWith({ theme: 'dark' })
   })
+
+  it("garde une opération ajoutée pendant l'envoi d'une autre", async () => {
+    let release = () => {}
+    pushMigraine.mockImplementationOnce(() => new Promise<void>((r) => { release = r }))
+    enqueue({ type: 'migraine-upsert', migraine: makeMigraine('m1') })
+    enqueue({ type: 'migraine-upsert', migraine: makeMigraine('m2') })
+    release()
+    await vi.waitFor(() => expect(listOutbox()).toHaveLength(0))
+    expect(pushMigraine).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm2' }))
+  })
+
+  it('une opération invalide ne bloque pas les suivantes', async () => {
+    pushMigraine.mockRejectedValueOnce(Object.assign(new Error('400'), { status: 400 }))
+    authValid = false
+    enqueue({ type: 'migraine-upsert', migraine: makeMigraine('m1') })
+    enqueue({ type: 'migraine-upsert', migraine: makeMigraine('m2') })
+    authValid = true
+    await processOutbox()
+    expect(pushMigraine).toHaveBeenCalledTimes(2)
+    expect(listOutbox()).toHaveLength(0)
+  })
 })

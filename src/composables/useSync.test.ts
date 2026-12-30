@@ -59,7 +59,7 @@ beforeEach(() => {
   tombstonesCol.getFullList.mockRejectedValue(new Error('404: collection "tombstones" not found'))
   migrainesCol.getFullList.mockResolvedValue([remoteMigraine('m1')])
   medocsCol.getFullList.mockResolvedValue([])
-  prefsCol.getFirstListItem.mockRejectedValue(new Error('404: not found'))
+  prefsCol.getFirstListItem.mockRejectedValue(Object.assign(new Error('404: not found'), { status: 404 }))
   prefsCol.create.mockResolvedValue({ id: 'prefs1' })
 })
 

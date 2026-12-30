@@ -1,6 +1,21 @@
 import type { MedocFavori, Migraine, CatalogTag } from '../types/migraine'
 import type { Tombstone, TombstoneEntityType } from '../types/sync'
+import type { RecordModel } from 'pocketbase'
 import { pb } from './pocketbase'
+import { errorStatus, isNotUnique } from './pbErrors'
+
+/** Premier enregistrement correspondant, ou null s'il n'existe pas. Toute autre erreur (réseau,
+ *  session…) est propagée : la prendre pour une absence ferait perdre l'opération. */
+export async function findFirst(collection: string, filter: string): Promise<RecordModel | null> {
+  try {
+    return await pb.collection(collection).getFirstListItem(filter)
+  } catch (err) {
+    if (errorStatus(err) === 404) return null
+    throw err
+  }
+}
+
+const time = (iso: unknown): number => new Date((iso as string) || 0).getTime() || 0
 
 function avorteeToStr(v: boolean | 'probable'): string {
   if (v === 'probable') return 'probable'
@@ -51,145 +66,107 @@ export function remoteToMigraine(r: Record<string, unknown>): Migraine {
 export async function pushMigraine(m: Migraine): Promise<void> {
   if (!pb.authStore.isValid) return
   const payload = migraineToRemote(m)
-  try {
-    const existing = await pb.collection('migraines').getFirstListItem(`localId="${m.id}"`)
-    await pb.collection('migraines').update(existing['id'] as string, payload)
-  } catch {
+  const existing = await findFirst('migraines', `localId="${m.id}"`)
+  if (!existing) {
     await pb.collection('migraines').create(payload)
+    return
   }
-}
-
-export async function deleteMigraineRemote(localId: string): Promise<void> {
-  if (!pb.authStore.isValid) return
-  try {
-    const existing = await pb.collection('migraines').getFirstListItem(`localId="${localId}"`)
-    await pb.collection('migraines').delete(existing['id'] as string)
-  } catch {
-    // not found remotely - nothing to delete
-  }
+  // Un envoi resté en attente ne doit pas écraser une modification plus récente d'un autre appareil.
+  if (time(existing['localUpdatedAt']) > time(m.updatedAt)) return
+  await pb.collection('migraines').update(existing['id'] as string, payload)
 }
 
 /**
- * Supprime l'enregistrement distant ET crée le tombstone en une seule transaction PocketBase
- * (pb.createBatch) : soit les deux réussissent, soit aucun n'est appliqué. Évite l'état
- * intermédiaire "supprimé à distance mais sans tombstone" (ou l'inverse) qu'un enchaînement
- * de deux requêtes séparées peut laisser en cas d'échec réseau entre les deux.
+ * Supprime l'enregistrement distant et crée son tombstone, si possible en une seule transaction
+ * (pb.createBatch). Si le serveur n'autorise pas les batchs, le tombstone part en premier : en cas
+ * de coupure entre les deux, la prochaine fusion termine la suppression.
  */
-export async function deleteMigraineAndTombstoneAtomic(localId: string, tombstone: Tombstone): Promise<void> {
+async function deleteWithTombstone(collection: string, tombstone: Tombstone): Promise<void> {
   if (!pb.authStore.isValid) return
   const userId = pb.authStore.record!.id
-  const [existingMigraine, existingTombstone] = await Promise.all([
-    pb.collection('migraines').getFirstListItem(`localId="${localId}"`).catch(() => null),
-    pb.collection('tombstones')
-      .getFirstListItem(`userId="${userId}" && entityType="migraine" && entityId="${localId}"`)
-      .catch(() => null),
+  const { entityType, entityId, deletedAt } = tombstone
+  const [record, existingTombstone] = await Promise.all([
+    findFirst(collection, `userId="${userId}" && localId="${entityId}"`),
+    findFirst('tombstones', `userId="${userId}" && entityType="${entityType}" && entityId="${entityId}"`),
   ])
-  if (!existingMigraine && existingTombstone) return // déjà pleinement supprimé côté distant
-  const batch = pb.createBatch()
-  if (existingMigraine) batch.collection('migraines').delete(existingMigraine['id'] as string)
-  if (!existingTombstone) {
-    batch.collection('tombstones').create({
-      userId, entityType: 'migraine', entityId: localId, deletedAt: tombstone.deletedAt,
-    })
+  if (record && !existingTombstone) {
+    try {
+      const batch = pb.createBatch()
+      batch.collection(collection).delete(record.id)
+      batch.collection('tombstones').create({ userId, entityType, entityId, deletedAt })
+      await batch.send()
+      return
+    } catch (err) {
+      if (errorStatus(err) !== 403) throw err
+    }
   }
-  await batch.send()
+  await pushTombstone(tombstone)
+  if (record) await pb.collection(collection).delete(record.id)
+}
+
+export function deleteMigraineAndTombstoneAtomic(_id: string, tombstone: Tombstone): Promise<void> {
+  return deleteWithTombstone('migraines', tombstone)
+}
+
+export function medocToRemote(f: MedocFavori) {
+  return {
+    localId: f.id,
+    nom: f.nom,
+    description: f.description ?? null,
+    usageCount: f.usageCount,
+    posologieParJour: f.posologieParJour ?? null,
+    intervalleHeures: f.intervalleHeures ?? null,
+    isLongTermTreatment: f.isLongTermTreatment ?? null,
+    treatmentPeriods: f.treatmentPeriods ?? null,
+    sideEffects: f.sideEffects ?? null,
+    expectedEffects: f.expectedEffects ?? null,
+  }
 }
 
 export async function pushMedocFavori(f: MedocFavori): Promise<void> {
   if (!pb.authStore.isValid) return
   const userId = pb.authStore.record!.id
-  try {
-    const existing = await pb.collection('medocs_favoris').getFirstListItem(
-      `userId="${userId}" && localId="${f.id}"`
-    )
-    await pb.collection('medocs_favoris').update(existing['id'] as string, {
-      nom: f.nom,
-      description: f.description ?? null,
-      usageCount: Math.max(f.usageCount, (existing['usageCount'] as number) ?? 0),
-      posologieParJour: f.posologieParJour ?? null,
-      intervalleHeures: f.intervalleHeures ?? null,
-      isLongTermTreatment: f.isLongTermTreatment ?? null,
-      treatmentPeriods: f.treatmentPeriods ?? null,
-      sideEffects: f.sideEffects ?? null,
-      expectedEffects: f.expectedEffects ?? null,
-    })
-  } catch {
-    await pb.collection('medocs_favoris').create({
-      userId,
-      localId: f.id,
-      nom: f.nom,
-      description: f.description ?? null,
-      usageCount: f.usageCount,
-      posologieParJour: f.posologieParJour ?? null,
-      intervalleHeures: f.intervalleHeures ?? null,
-      isLongTermTreatment: f.isLongTermTreatment ?? null,
-      treatmentPeriods: f.treatmentPeriods ?? null,
-      sideEffects: f.sideEffects ?? null,
-      expectedEffects: f.expectedEffects ?? null,
-    })
+  const payload = { ...medocToRemote(f), userId }
+  const existing = await findFirst('medocs_favoris', `userId="${userId}" && localId="${f.id}"`)
+  if (!existing) {
+    await pb.collection('medocs_favoris').create(payload)
+    return
   }
+  await pb.collection('medocs_favoris').update(existing.id, {
+    ...payload,
+    usageCount: Math.max(f.usageCount, (existing['usageCount'] as number) ?? 0),
+  })
 }
 
-export async function deleteMedocFavoriRemote(id: string): Promise<void> {
-  if (!pb.authStore.isValid) return
-  const userId = pb.authStore.record!.id
-  try {
-    const existing = await pb.collection('medocs_favoris').getFirstListItem(
-      `userId="${userId}" && localId="${id}"`
-    )
-    await pb.collection('medocs_favoris').delete(existing['id'] as string)
-  } catch {
-    // not found remotely
-  }
+export function deleteMedocAndTombstoneAtomic(_id: string, tombstone: Tombstone): Promise<void> {
+  return deleteWithTombstone('medocs_favoris', tombstone)
 }
 
-/** Équivalent atomique (pb.createBatch) de deleteMedocFavoriRemote + pushTombstone. Voir deleteMigraineAndTombstoneAtomic. */
-export async function deleteMedocAndTombstoneAtomic(id: string, tombstone: Tombstone): Promise<void> {
-  if (!pb.authStore.isValid) return
-  const userId = pb.authStore.record!.id
-  const [existingMedoc, existingTombstone] = await Promise.all([
-    pb.collection('medocs_favoris').getFirstListItem(`userId="${userId}" && localId="${id}"`).catch(() => null),
-    pb.collection('tombstones')
-      .getFirstListItem(`userId="${userId}" && entityType="medoc" && entityId="${id}"`)
-      .catch(() => null),
-  ])
-  if (!existingMedoc && existingTombstone) return
-  const batch = pb.createBatch()
-  if (existingMedoc) batch.collection('medocs_favoris').delete(existingMedoc['id'] as string)
-  if (!existingTombstone) {
-    batch.collection('tombstones').create({
-      userId, entityType: 'medoc', entityId: id, deletedAt: tombstone.deletedAt,
-    })
-  }
-  await batch.send()
-}
-
+/** Enregistre la suppression côté serveur, en gardant la plus récente si elle y est déjà. */
 export async function pushTombstone(t: Tombstone): Promise<void> {
   if (!pb.authStore.isValid) return
   const userId = pb.authStore.record!.id
+  const { entityType, entityId, deletedAt } = t
   try {
-    await pb.collection('tombstones').create({
-      userId,
-      entityType: t.entityType,
-      entityId: t.entityId,
-      deletedAt: t.deletedAt,
-    })
-  } catch {
-    // déjà présent (contrainte d'unicité userId+entityType+entityId) - rien à faire
+    await pb.collection('tombstones').create({ userId, entityType, entityId, deletedAt })
+  } catch (err) {
+    if (!isNotUnique(err)) throw err
+    const existing = await findFirst(
+      'tombstones', `userId="${userId}" && entityType="${entityType}" && entityId="${entityId}"`,
+    )
+    if (existing && time(existing['deletedAt']) < time(deletedAt)) {
+      await pb.collection('tombstones').update(existing.id, { deletedAt })
+    }
   }
 }
 
 export async function deleteTombstoneRemote(entityType: TombstoneEntityType, entityId: string): Promise<void> {
   if (!pb.authStore.isValid) return
   const userId = pb.authStore.record!.id
-  try {
-    const existing = await pb.collection('tombstones').getFirstListItem(
-      `userId="${userId}" && entityType="${entityType}" && entityId="${entityId}"`
-    )
-    await pb.collection('tombstones').delete(existing['id'] as string)
-  } catch {
-    // pas de tombstone distant - rien à faire
-  }
+  const existing = await findFirst(
+    'tombstones', `userId="${userId}" && entityType="${entityType}" && entityId="${entityId}"`,
+  )
+  if (existing) await pb.collection('tombstones').delete(existing.id)
 }
 
 let prefsRecordId: string | null = null
@@ -201,39 +178,30 @@ export function clearPrefsCache(): void {
 export async function patchPreferences(patch: Record<string, unknown>): Promise<void> {
   if (!pb.authStore.isValid) return
   const userId = pb.authStore.record!.id
+  const prefs = pb.collection('user_preferences')
 
   if (prefsRecordId) {
     try {
-      await pb.collection('user_preferences').update(prefsRecordId, patch)
+      await prefs.update(prefsRecordId, patch)
       return
-    } catch {
+    } catch (err) {
+      if (errorStatus(err) !== 404) throw err
       prefsRecordId = null
     }
   }
 
-  try {
-    const existing = await pb.collection('user_preferences').getFirstListItem(
-      `userId="${userId}"`,
-      { requestKey: null },
-    )
-    prefsRecordId = existing['id'] as string
-    await pb.collection('user_preferences').update(prefsRecordId, patch)
-  } catch {
+  let existing = await findFirst('user_preferences', `userId="${userId}"`)
+  if (!existing) {
     try {
-      const created = await pb.collection('user_preferences').create({ userId, ...patch })
-      prefsRecordId = created['id'] as string
-    } catch {
-      // concurrent create won the race - look up the record and update instead
-      try {
-        const existing = await pb.collection('user_preferences').getFirstListItem(
-          `userId="${userId}"`,
-          { requestKey: null },
-        )
-        prefsRecordId = existing['id'] as string
-        await pb.collection('user_preferences').update(prefsRecordId, patch)
-      } catch {
-        // best-effort
-      }
+      prefsRecordId = (await prefs.create({ userId, ...patch })).id
+      return
+    } catch (err) {
+      if (!isNotUnique(err)) throw err
+      // créées entre-temps par un autre appareil
+      existing = await findFirst('user_preferences', `userId="${userId}"`)
+      if (!existing) throw err
     }
   }
+  prefsRecordId = existing.id
+  await prefs.update(prefsRecordId, patch)
 }

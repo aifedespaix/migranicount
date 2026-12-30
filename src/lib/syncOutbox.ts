@@ -8,6 +8,8 @@ import {
   deleteTombstoneRemote,
   patchPreferences,
 } from './pbSync'
+import { errorStatus } from './pbErrors'
+import { syncStatus } from './syncStatus'
 import { getJSON, setJSON } from '../storage/storage'
 import type { Migraine, MedocFavori } from '../types/migraine'
 import type { Tombstone, TombstoneEntityType } from '../types/sync'
@@ -43,24 +45,28 @@ export function enqueue(op: OutboxOp): void {
 }
 
 /**
- * Traite la file séquentiellement, dans l'ordre. Une opération n'est retirée de la file
- * qu'une fois confirmée par le serveur ; en cas d'échec, on s'arrête immédiatement (sans
- * sauter à la suivante) pour préserver l'ordre et retenter au prochain appel (reconnexion,
- * minuteur, nouvel événement local).
+ * Traite la file dans l'ordre. Une opération n'en sort qu'une fois confirmée par le serveur. En cas
+ * d'échec passager (réseau, session), on s'arrête pour préserver l'ordre et retenter plus tard.
+ * Une opération que le serveur juge invalide sort de la file, sinon elle bloquerait toutes les
+ * suivantes : la donnée reste sur l'appareil, et la fusion complète la renvoie et signale l'échec.
  */
 export async function processOutbox(): Promise<void> {
   if (processing || !pb.authStore.isValid) return
   processing = true
   try {
-    let queue = getQueue()
-    while (queue.length > 0) {
+    for (let queue = getQueue(); queue.length > 0; queue = getQueue()) {
       try {
         await applyOp(queue[0])
-      } catch {
-        break
+      } catch (err) {
+        if (![400, 404].includes(errorStatus(err))) {
+          syncStatus.phase = errorStatus(err) === 0 ? 'offline' : 'error'
+          break
+        }
+        console.error('Sync: opération refusée par le serveur', queue[0].type, err)
+        syncStatus.phase = 'error'
       }
-      queue = queue.slice(1)
-      setQueue(queue)
+      // Relire la file : une saisie a pu s'y ajouter pendant l'envoi.
+      setQueue(getQueue().slice(1))
     }
   } finally {
     processing = false

@@ -35,10 +35,22 @@
       <h2 class="section-title">Synchronisation</h2>
       <div class="sync-card">
         <div class="sync-status">
-          <span class="sync-dot sync-dot--ok"></span>
-          <span class="sync-label">Compte connecté</span>
+          <span :class="['sync-dot', `sync-dot--${tone}`]"></span>
+          <span class="sync-label" role="status">{{ label }}</span>
         </div>
-        <p class="sync-detail">Dernière mise à jour locale : {{ lastSync }}</p>
+        <p class="sync-detail">Dernière synchronisation réussie : {{ lastSync }}</p>
+        <p class="sync-detail">Sur cet appareil : {{ migrainesStore.migraines.length }} crises</p>
+        <p v-if="syncStatus.remoteCount !== null" class="sync-detail">
+          Sur ton compte, au dernier contrôle : {{ syncStatus.remoteCount }} crises
+        </p>
+        <button
+          type="button"
+          class="sync-btn"
+          :disabled="loading || syncStatus.phase === 'syncing'"
+          @click="syncStatus.sessionExpired ? login() : sync.syncNow()"
+        >
+          {{ syncStatus.sessionExpired ? 'Se reconnecter' : 'Synchroniser maintenant' }}
+        </button>
       </div>
     </section>
 
@@ -94,6 +106,9 @@ import { useAuthStore } from '../stores/auth'
 import { useSync } from '../composables/useSync'
 import { useMigrainesStore } from '../stores/migraines'
 import { useMedocsFavorisStore } from '../stores/medocsFavoris'
+import { useLogin } from '../composables/useLogin'
+import { useSyncLabel } from '../composables/useSyncLabel'
+import { syncStatus } from '../lib/syncStatus'
 import { averageIntensity } from '../utils/stats'
 import { deleteAccount } from '../lib/accountDeletion'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
@@ -118,12 +133,8 @@ const memberSince = computed(() => {
   })
 })
 const avgIntensity = computed(() => averageIntensity(migrainesStore.migraines))
-const lastSync = computed(() => {
-  const latest = migrainesStore.migraines.reduce(
-    (max, m) => (m.updatedAt > max ? m.updatedAt : max), ''
-  )
-  return latest ? new Date(latest).toLocaleDateString('fr-FR') : '–'
-})
+const { loading, login } = useLogin()
+const { tone, label, lastSync } = useSyncLabel()
 const migrainesThisMonth = computed(() => {
   const now = new Date()
   const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
@@ -144,6 +155,10 @@ async function handleLogout() {
 }
 
 async function handleDeleteAccount() {
+  if (syncStatus.sessionExpired) {
+    deleteError.value = 'Ta session a expiré. Reconnecte-toi avant de supprimer ton compte.'
+    return
+  }
   deletingAccount.value = true
   deleteError.value = ''
   try {
@@ -285,6 +300,33 @@ async function handleDeleteAccount() {
 
 .sync-dot--ok {
   background: #22c55e;
+}
+
+.sync-dot--pending {
+  background: var(--color-muted);
+}
+
+.sync-dot--warning {
+  background: var(--color-danger);
+}
+
+.sync-btn {
+  align-self: flex-start;
+  min-height: 2.75rem;
+  margin-top: 0.4rem;
+  padding: 0 1rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.sync-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .sync-label {

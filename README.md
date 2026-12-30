@@ -35,12 +35,15 @@ Application PWA de suivi personnel des crises de migraine. Fonctionne entièreme
 - Les données sont synchronisées sur un serveur PocketBase hébergé (`api-migracount.aifedespaix.com`).
 - Fusion intelligente à la connexion : `localStorage` + données serveur, le plus récent gagne.
 - Synchronisation temps réel entre appareils tant que la session est active.
+- Session prolongée automatiquement ; si elle expire, un bandeau propose de se reconnecter.
+- L'état affiché (page Profil) est vérifié : le nombre de crises du serveur est contrôlé à chaque synchronisation.
 - Déconnexion conserve les données locales.
 
 ### PWA & Offline
 
 - Installable sur mobile et desktop.
 - Fonctionne hors-ligne après le premier chargement.
+- Mise à jour vérifiée à l'ouverture, au retour dans l'appli et toutes les heures. Version visible dans Réglages.
 - Les données sont stockées localement dans `localStorage` (fonctionnement garanti sans connexion).
 - Si connecté, les données sont aussi synchronisées côté serveur.
 
@@ -68,6 +71,7 @@ npm run dev        # Serveur de développement (http://localhost:5173)
 npm run build      # Build de production
 npm run preview    # Prévisualiser le build
 npm run test       # Lancer les tests unitaires
+VITE_PB_URL=http://127.0.0.1:8090/ npm run dev   # Utiliser un PocketBase local
 npm run icons      # Regénérer les icônes PWA depuis src/assets/logo.svg
 ```
 
