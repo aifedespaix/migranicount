@@ -35,29 +35,53 @@
         <div class="progress-bar-fill" :style="{ width: progressPercent + '%' }"></div>
       </div>
 
-      <div class="modal-body" :class="{ transitioning: isTransitioning }" ref="modalBodyRef" :style="transitionBodyStyle">
-        <div class="modal-body-inner">
-          <Transition
-            :name="transitionName"
-            @before-enter="onBeforeEnter"
-            @after-leave="onAfterLeave"
-          >
-            <component :is="steps[stepIndex]" v-model="draft" :key="stepIndex" :edit-id="props.editId" @go="goToStep" @delete="executeDelete" @manage="showCatalog = true" />
-          </Transition>
-        </div>
+      <div
+        ref="modalBodyRef"
+        class="modal-body"
+        :class="{ dragging: isDragging }"
+        :style="{ '--drag': dragX + 'px' }"
+      >
+        <!-- Chaque étape défile pour elle-même : elle s'ouvre toujours en haut, sans dépendre de la hauteur des autres. -->
+        <Transition :name="transitionName" @after-enter="dragX = 0">
+          <section :key="stepIndex" class="step-pane" :aria-labelledby="`step-title-${stepIndex}`">
+            <header class="step-head">
+              <h2 :id="`step-title-${stepIndex}`" class="step-title">{{ stepQuestions[stepIndex].title }}</h2>
+              <p v-if="stepQuestions[stepIndex].hint" class="step-hint">{{ stepQuestions[stepIndex].hint }}</p>
+            </header>
+            <component
+              :is="steps[stepIndex]"
+              v-model="draft"
+              :edit-id="props.editId"
+              @go="goFromRecap"
+              @delete="executeDelete"
+              @cancel="cancelCreation"
+            />
+          </section>
+        </Transition>
       </div>
 
       <div class="modal-actions">
         <AppButton
+          v-if="stepIndex > 0"
           variant="muted"
           ghost
           size="lg"
           class="action-nav"
-          :style="prevVisible ? {} : { visibility: 'hidden' }"
           @click="goPrev"
         >
           <ArrowLeft :size="16" />
           Préc.
+        </AppButton>
+        <AppButton
+          v-else-if="!props.editId"
+          variant="muted"
+          ghost
+          size="lg"
+          class="action-nav"
+          aria-label="Annuler cette crise"
+          @click="cancelCreation"
+        >
+          Annuler
         </AppButton>
         <AppButton
           variant="primary"
@@ -69,13 +93,16 @@
         >
           Enregistrer
         </AppButton>
-        <AppButton v-if="!isLastStep" variant="primary" size="lg" class="action-nav" @click="goNext">
+        <AppButton v-if="fromRecap" variant="primary" size="lg" class="action-nav" @click="goToStep(lastStep)">
+          <CheckSquare :size="16" />
+          Récap
+        </AppButton>
+        <AppButton v-else-if="!isLastStep" variant="primary" size="lg" class="action-nav" @click="goNext">
           Suiv.
           <ArrowRight :size="16" />
         </AppButton>
       </div>
     </div>
-    <CatalogModal v-if="showCatalog" class="form-catalog" @close="showCatalog = false" />
   </div>
 </template>
 
@@ -94,13 +121,12 @@ import StepLocation from './StepLocation.vue'
 import StepTriggers from './StepTriggers.vue'
 import StepNotes from './StepNotes.vue'
 import StepRecap from './StepRecap.vue'
-import { loadDraft, saveDraft, clearDraft, canSaveDraft, loadDraftStep, saveDraftStep, type MigraineDraft } from './draft'
+import { loadDraft, saveDraft, clearDraft, canSaveDraft, hasSavedDraft, loadDraftStep, saveDraftStep, type MigraineDraft } from './draft'
 import type { Migraine } from '../../types/migraine'
 import { useMigrainesStore } from '../../stores/migraines'
 import { useToastStore } from '../../stores/toast'
 import { formatDateWithYear, formatMigraineTitleDate } from '../../utils/date'
 import { stepMissingCount } from '../../utils/stepValidation'
-import CatalogModal from '../CatalogModal.vue'
 import SoftModeButton from '../SoftModeButton.vue'
 import { useOverlay } from '../../composables/useOverlay'
 
@@ -112,13 +138,21 @@ const toastStore = useToastStore()
 const steps = [StepWhen, StepIntensity, StepMedocs, StepSymptoms, StepLocation, StepTriggers, StepNotes, StepRecap]
 const stepTitles = ['Quand ?', 'Intensité', 'Médicaments', 'Symptômes', 'Zone', 'Déclencheurs', 'Notes', 'Récapitulatif']
 const stepShortTitles = ['Quand', 'Intensité', 'Médocs', 'Symptômes', 'Zone', 'Déclencheurs', 'Notes', 'Récap']
+const stepQuestions: { title: string; hint?: string }[] = [
+  { title: 'Quand a commencé la crise ?' },
+  { title: 'Quelle intensité ?', hint: 'Au pire moment de la crise.' },
+  { title: 'Qu’as-tu pris ?', hint: 'Rien pris ? Passe à la suite.' },
+  { title: 'Quels symptômes ?', hint: 'Choisis tout ce que tu as ressenti.' },
+  { title: 'Où as-tu mal ?', hint: 'Tête vue de dos : ta gauche est à gauche.' },
+  { title: 'Qu’est-ce qui a pu la déclencher ?', hint: 'Choisis tout ce qui te semble possible.' },
+  { title: 'Autre chose à noter ?', hint: 'Contexte, ressenti, sommeil, journée stressante…' },
+  { title: 'Tout est bon ?', hint: 'Appuie sur une ligne pour la compléter ou la corriger.' },
+]
 const stepIcons = [Clock, Gauge, Pill, Heart, Brain, Zap, FileText, CheckSquare]
 
 const stepIndex = ref(props.editId ? steps.length - 1 : loadDraftStep())
 const draft = ref<MigraineDraft>(props.editId ? migraines.getById(props.editId)! : loadDraft())
 const sheetRef = ref<HTMLElement | null>(null)
-
-const showCatalog = ref(false)
 
 const progressPercent = computed(() => ((stepIndex.value + 1) / steps.length) * 100)
 const canSave = computed(() => canSaveDraft(draft.value))
@@ -129,28 +163,11 @@ const modalTitle = computed(() => {
 
 const modalBodyRef = ref<HTMLElement | null>(null)
 const stepperNavRef = ref<HTMLElement | null>(null)
-const transitionName = ref<'slide-next' | 'slide-prev'>('slide-next')
-const isTransitioning = ref(false)
-const transitionBodyHeight = ref<number | null>(null)
-
-const transitionBodyStyle = computed(() =>
-  transitionBodyHeight.value !== null
-    ? { minHeight: transitionBodyHeight.value + 'px' }
-    : {}
-)
-
-const prevVisible = computed(() => stepIndex.value > 0)
-const isLastStep = computed(() => stepIndex.value === steps.length - 1)
-
-function onBeforeEnter() {
-  transitionBodyHeight.value = modalBodyRef.value?.offsetHeight ?? null
-  isTransitioning.value = true
-}
-
-function onAfterLeave() {
-  isTransitioning.value = false
-  transitionBodyHeight.value = null
-}
+const transitionName = ref<'step-next' | 'step-prev'>('step-next')
+const lastStep = steps.length - 1
+const isLastStep = computed(() => stepIndex.value === lastStep)
+/** Étape ouverte depuis le récapitulatif : on y revient en un appui, sans repasser par les autres. */
+const fromRecap = ref(false)
 
 // ─── Enregistrement ─────────────────────────────────────────────────────────
 // Un seul chemin : `persist`. L'identifiant est gardé dès la première fois, une saisie ne crée donc
@@ -166,15 +183,23 @@ function content(d: MigraineDraft): string {
 
 const initialContent = content(draft.value)
 let savedContent: string | null = original ? initialContent : null
+/** Saisie reprise après une interruption : elle a un contenu même si rien n'y est encore touché. */
+const resumed = !props.editId && hasSavedDraft()
 let engaged = false
 let finished = false
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Copie sans réactivité. Le JSON oublie les champs vides : sans le remettre, « intensité non notée »
+ *  resterait sur une crise dont l'intensité vient d'être choisie. */
+function plainDraft(): MigraineDraft {
+  return { ...JSON.parse(JSON.stringify(draft.value)), intensiteParDefaut: draft.value.intensiteParDefaut }
+}
 
 function persist() {
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = null
   if (!canSave.value || content(draft.value) === savedContent) return
-  const saved = migraines.save(JSON.parse(JSON.stringify(draft.value)))
+  const saved = migraines.save(plainDraft())
   savedContent = content(draft.value)
   draft.value.id = saved.id
   if (!props.editId) saveDraft(draft.value)
@@ -234,37 +259,58 @@ function saveProgress() {
   persist()
 }
 
-function goNext() {
-  saveProgress()
-  const next = nextStepIndex(stepIndex.value, steps.length)
-  if (next === stepIndex.value) return
-  transitionName.value = 'slide-next'
-  stepIndex.value = next
-  if (!props.editId) saveDraftStep(stepIndex.value)
-}
-
-function goPrev() {
-  saveProgress()
-  const prev = prevStepIndex(stepIndex.value, steps.length)
-  if (prev === stepIndex.value) return
-  transitionName.value = 'slide-prev'
-  stepIndex.value = prev
-  if (!props.editId) saveDraftStep(stepIndex.value)
-}
-
 function goToStep(i: number) {
   if (i === stepIndex.value) return
   saveProgress()
-  transitionName.value = i > stepIndex.value ? 'slide-next' : 'slide-prev'
+  fromRecap.value = false
+  transitionName.value = i > stepIndex.value ? 'step-next' : 'step-prev'
   stepIndex.value = i
-  if (!props.editId) saveDraftStep(stepIndex.value)
+  if (!props.editId) saveDraftStep(i)
 }
 
-useSwipe(modalBodyRef, {
-  onSwipeEnd(_event, direction) {
-    if (showCatalog.value) return
-    if (direction === 'left') goNext()
-    else if (direction === 'right') goPrev()
+function goNext() {
+  goToStep(nextStepIndex(stepIndex.value, steps.length))
+}
+
+function goPrev() {
+  goToStep(prevStepIndex(stepIndex.value, steps.length))
+}
+
+function goFromRecap(i: number) {
+  goToStep(i)
+  fromRecap.value = true
+}
+
+// ─── Balayage ───────────────────────────────────────────────────────────────
+// L'étape suit le doigt, puis glisse jusqu'au bout ou revient à sa place.
+
+const SWIPE_MIN = 60
+const dragX = ref(0)
+const isDragging = ref(false)
+let dragAxis: 'x' | 'y' | null = null
+
+const { lengthX, lengthY } = useSwipe(modalBodyRef, {
+  threshold: 12,
+  onSwipeStart() {
+    dragAxis = null
+  },
+  onSwipe() {
+    dragAxis ??= Math.abs(lengthX.value) > Math.abs(lengthY.value) ? 'x' : 'y'
+    if (dragAxis !== 'x') return
+    isDragging.value = true
+    const dx = -lengthX.value
+    const blocked = dx > 0 ? stepIndex.value === 0 : isLastStep.value
+    dragX.value = blocked ? dx / 5 : dx
+  },
+  onSwipeEnd() {
+    if (dragAxis !== 'x') return
+    isDragging.value = false
+    const dx = -lengthX.value
+    const before = stepIndex.value
+    if (dx <= -SWIPE_MIN) goNext()
+    else if (dx >= SWIPE_MIN) goPrev()
+    // En cas de changement, le décalage sert de départ à l'animation et s'efface à la fin.
+    if (stepIndex.value === before) dragX.value = 0
   },
 })
 
@@ -273,6 +319,32 @@ watch(stepIndex, async (i) => {
   const btn = stepperNavRef.value?.querySelectorAll('.stepper-btn')[i] as HTMLElement | undefined
   btn?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
 })
+
+/** Abandonne une crise lancée par erreur : rien ne reste dans la liste, même si elle y était déjà enregistrée. */
+function cancelCreation() {
+  if (finished || props.editId) return
+  if (saveTimer) clearTimeout(saveTimer)
+  finished = true
+  toastStore.removeGroup('saisie')
+  const abandoned = plainDraft()
+  const saved = abandoned.id ? migraines.getById(abandoned.id) : undefined
+  if (saved) migraines.remove(saved.id)
+  clearDraft()
+  if (saved || engaged || resumed) {
+    toastStore.add({
+      type: 'info',
+      message: 'Crise annulée',
+      action: {
+        label: 'Rétablir',
+        handler: () => {
+          if (saved) migraines.restore({ ...saved, ...abandoned, id: saved.id })
+          else migraines.save(abandoned)
+        },
+      },
+    })
+  }
+  emit('close')
+}
 
 function executeDelete() {
   if (!props.editId) return
@@ -401,50 +473,66 @@ function executeDelete() {
 }
 .modal-body {
   flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-}
-.modal-body.transitioning {
+  min-height: 0;
   overflow: hidden;
-}
-.modal-body-inner {
-  margin: auto;
-  width: 100%;
-  padding: 1.25rem 1.5rem;
-  box-sizing: border-box;
-  flex-shrink: 0;
   position: relative;
-  text-align: left;
 }
-.slide-next-enter-active,
-.slide-next-leave-active,
-.slide-prev-enter-active,
-.slide-prev-leave-active {
-  transition: transform 0.22s ease, opacity 0.22s ease;
+.step-pane {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 1.25rem 1.5rem;
+  background: var(--color-surface);
+  text-align: left;
+  transform: translateX(var(--drag, 0));
 }
-.slide-next-enter-from {
-  transform: translateX(100%);
-  opacity: 0;
+.modal-body:not(.dragging) .step-pane {
+  transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.3, 1);
 }
-.slide-next-leave-to {
+.step-head {
+  margin-bottom: 1.25rem;
+}
+.step-title {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.step-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+/* Les deux étapes avancent bord à bord, depuis l'endroit où le doigt les a laissées. */
+.step-pane.step-next-enter-from {
+  transform: translateX(calc(100% + var(--drag, 0px)));
+}
+.step-pane.step-prev-enter-from {
+  transform: translateX(calc(-100% + var(--drag, 0px)));
+}
+.step-pane.step-next-enter-to,
+.step-pane.step-prev-enter-to {
+  transform: translateX(0);
+}
+.step-pane.step-next-leave-to {
   transform: translateX(-100%);
-  opacity: 0;
 }
-.slide-prev-enter-from {
-  transform: translateX(-100%);
-  opacity: 0;
-}
-.slide-prev-leave-to {
+.step-pane.step-prev-leave-to {
   transform: translateX(100%);
-  opacity: 0;
+}
+.step-next-leave-active,
+.step-prev-leave-active {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal-body:not(.dragging) .step-pane {
+    transition: none;
+  }
 }
 .modal-actions {
   display: flex;
@@ -455,11 +543,6 @@ function executeDelete() {
   border-top: 1px solid var(--color-bg);
   flex-shrink: 0;
 }
-/* Le répertoire s'ouvre par-dessus la saisie : il doit recouvrir la feuille, y compris sur desktop. */
-.form-catalog {
-  top: 0;
-  z-index: 35;
-}
 .action-nav,
 .action-save {
   flex: 1;
@@ -469,11 +552,6 @@ function executeDelete() {
 }
 .action-save--last {
   flex: 2;
-}
-@media (max-width: 1023px) {
-  .form-catalog :deep(.modal-sheet) {
-    height: 100dvh;
-  }
 }
 @media (min-width: 1024px) {
   .modal-backdrop {

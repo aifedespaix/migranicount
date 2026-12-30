@@ -4,7 +4,10 @@ export function todayISO(): string {
 }
 
 export function nowHHmm(): string {
-  const d = new Date()
+  return toHHmm(new Date())
+}
+
+export function toHHmm(d: Date): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 

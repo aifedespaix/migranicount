@@ -41,6 +41,18 @@ describe('saveMigraine', () => {
   })
 })
 
+describe('intensité marquée à tort « non notée »', () => {
+  it('est réparée à la lecture si elle diffère de la valeur préremplie', () => {
+    const base = {
+      date: '2026-06-24', heureDebut: '08:00', heureFin: null, medocs: [], avortee: false,
+      symptomes: [], zone: null, declencheurs: [], intensiteParDefaut: true,
+    }
+    saveMigraine({ ...base, intensite: 8 })
+    saveMigraine({ ...base, intensite: 5 })
+    expect(listMigraines().map((m) => m.intensiteParDefaut)).toEqual([undefined, true])
+  })
+})
+
 describe('deleteMigraine', () => {
   it('removes the entry', () => {
     const m = saveMigraine({

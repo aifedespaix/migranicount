@@ -4,6 +4,8 @@
       <span class="when-label">Date</span>
       <div class="when-row">
         <DateField v-model="model.date" :max="today" />
+      </div>
+      <div class="when-row">
         <button type="button" class="pill-btn quick-pill" :class="{ active: model.date === today }" @click="model.date = today">
           Aujourd'hui
         </button>
@@ -17,7 +19,27 @@
       <span class="when-label">Heure de début</span>
       <div class="when-row">
         <TimeField v-model="model.heureDebut" />
-        <button type="button" class="pill-btn quick-pill" @click="model.heureDebut = nowHHmm()">Maintenant</button>
+      </div>
+      <div class="when-row">
+        <template v-if="model.date === today">
+          <button
+            v-for="s in justNow"
+            :key="s.label"
+            type="button"
+            class="pill-btn quick-pill"
+            @click="startedAgo(s.minutes)"
+          >{{ s.label }}</button>
+        </template>
+        <template v-else>
+          <button
+            v-for="m in dayMoments"
+            :key="m.label"
+            type="button"
+            class="pill-btn quick-pill"
+            :class="{ active: model.heureDebut === m.heure }"
+            @click="model.heureDebut = m.heure"
+          >{{ m.label }}</button>
+        </template>
       </div>
     </div>
 
@@ -64,7 +86,7 @@
 import { computed, watch } from 'vue'
 import DateField from '../DateField.vue'
 import TimeField from '../TimeField.vue'
-import { nowHHmm, toISODate, todayISO } from '../../utils/date'
+import { nowHHmm, toHHmm, toISODate, todayISO } from '../../utils/date'
 import { durationLabel, isEndUnknown } from '../../utils/ongoing'
 import type { MigraineDraft } from './draft'
 
@@ -73,6 +95,27 @@ const model = defineModel<MigraineDraft>({ required: true })
 const today = todayISO()
 const now = new Date()
 const yesterday = toISODate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+
+const justNow = [
+  { label: 'Maintenant', minutes: 0 },
+  { label: 'Il y a 1 h', minutes: 60 },
+  { label: 'Il y a 2 h', minutes: 120 },
+]
+
+/** Repères pour une crise notée après coup, quand on ne sait plus l'heure exacte. */
+const dayMoments = [
+  { label: 'Nuit', heure: '03:00' },
+  { label: 'Matin', heure: '08:00' },
+  { label: 'Après-midi', heure: '15:00' },
+  { label: 'Soir', heure: '20:00' },
+]
+
+/** Change aussi la date : à 0 h 30, « il y a 1 h » tombe la veille. */
+function startedAgo(minutes: number) {
+  const d = new Date(Date.now() - minutes * 60_000)
+  model.value.date = toISODate(d)
+  model.value.heureDebut = toHHmm(d)
+}
 
 const heureFinModel = computed({
   get: () => model.value.heureFin ?? '',
@@ -101,7 +144,7 @@ function markEnded() {
 .when-step {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1.5rem;
 }
 .when-block {
   display: flex;
@@ -118,6 +161,10 @@ function markEnded() {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+/* Le bouton « Aujourd'hui » est déjà juste en dessous. */
+.when-row :deep(.date-today-btn) {
+  display: none;
 }
 .quick-pill {
   min-height: 2.5rem;

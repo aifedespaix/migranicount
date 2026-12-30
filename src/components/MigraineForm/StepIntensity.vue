@@ -12,22 +12,25 @@
         :aria-label="`${n} sur 10, ${intensityLabel(n).toLowerCase()}`"
         :tabindex="n === (selected ?? 1) ? 0 : -1"
         :style="{ '--level': intensityColor(n) }"
-        @click="choose(n)"
+        @click="selected === n ? clear() : choose(n)"
         @keydown="onKeydown($event, n)"
       >
         {{ n }}
       </button>
     </div>
-    <p class="intensity-value" aria-live="polite">
-      <template v-if="selected">{{ selected }}/10 · {{ intensityLabel(selected) }}</template>
-      <span v-else class="intensity-none">Pas encore notée. Tu peux passer cette étape.</span>
-    </p>
+    <div class="intensity-result" aria-live="polite">
+      <template v-if="selected">
+        <p class="intensity-value">{{ selected }}/10 · {{ intensityLabel(selected) }}</p>
+        <p class="intensity-detail">{{ intensityHint(selected) }}</p>
+      </template>
+      <p v-else class="intensity-detail">Pas encore notée. Tu peux passer cette étape.</p>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { intensityColor, intensityLabel } from '../../utils/intensity'
+import { intensityColor, intensityHint, intensityLabel } from '../../utils/intensity'
 import type { MigraineDraft } from './draft'
 
 const model = defineModel<MigraineDraft>({ required: true })
@@ -38,6 +41,12 @@ const selected = computed(() => (model.value.intensiteParDefaut ? null : model.v
 function choose(n: number) {
   model.value.intensite = n
   model.value.intensiteParDefaut = undefined
+}
+
+/** Second appui : retour à « pas encore notée ». */
+function clear() {
+  model.value.intensite = 5
+  model.value.intensiteParDefaut = true
 }
 
 function onKeydown(e: KeyboardEvent, n: number) {
@@ -57,13 +66,13 @@ function onKeydown(e: KeyboardEvent, n: number) {
   gap: 0.6rem;
 }
 .intensity-btn {
-  min-height: 3.5rem;
+  min-height: 4.25rem;
   border-radius: 0.75rem;
   border: 2px solid color-mix(in srgb, var(--level) 60%, transparent);
   background: color-mix(in srgb, var(--level) 12%, var(--color-surface));
   color: var(--color-text);
   font: inherit;
-  font-size: 1.15rem;
+  font-size: 1.3rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -73,15 +82,18 @@ function onKeydown(e: KeyboardEvent, n: number) {
   color: #1c1726;
   box-shadow: 0 0 0 2px var(--color-text);
 }
-.intensity-value {
-  margin-top: 1.25rem;
-  font-size: 1.1rem;
-  font-weight: 600;
+.intensity-result {
+  margin-top: 1.5rem;
   text-align: center;
 }
-.intensity-none {
-  font-size: 0.9rem;
-  font-weight: 400;
+.intensity-value {
+  margin: 0 0 0.2rem;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+.intensity-detail {
+  margin: 0;
+  font-size: 0.95rem;
   color: var(--color-muted);
 }
 </style>

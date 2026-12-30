@@ -109,20 +109,11 @@ withDefaults(defineProps<{
   color: var(--color-danger);
   border-color: var(--color-danger);
 }
-.app-btn--ghost.app-btn--danger:hover {
-  background: var(--color-danger);
-  color: white;
-}
 
 .app-btn--ghost.app-btn--muted {
   background: transparent;
   color: var(--color-muted);
   border-color: var(--color-muted);
-}
-.app-btn--ghost.app-btn--muted:hover {
-  background: color-mix(in srgb, var(--color-muted) 15%, transparent);
-  color: var(--color-text);
-  border-color: var(--color-text);
 }
 
 .app-btn--ghost.app-btn--info {
@@ -130,19 +121,11 @@ withDefaults(defineProps<{
   color: var(--color-info);
   border-color: var(--color-info);
 }
-.app-btn--ghost.app-btn--info:hover {
-  background: var(--color-info);
-  color: var(--color-info-contrast);
-}
 
 .app-btn--ghost.app-btn--primary {
   background: transparent;
   color: var(--color-accent);
   border-color: var(--color-accent);
-}
-.app-btn--ghost.app-btn--primary:hover {
-  background: var(--color-accent);
-  color: var(--color-accent-contrast);
 }
 
 .app-btn--ghost.app-btn--warning {
@@ -150,8 +133,29 @@ withDefaults(defineProps<{
   color: var(--color-warning);
   border-color: var(--color-warning);
 }
-.app-btn--ghost.app-btn--warning:hover {
-  background: var(--color-warning);
-  color: var(--color-warning-contrast);
+
+/* Au doigt, le survol reste « collé » après l'appui et ferait passer le bouton pour l'action principale. */
+@media (hover: hover) {
+  .app-btn--ghost.app-btn--danger:hover {
+    background: var(--color-danger);
+    color: white;
+  }
+  .app-btn--ghost.app-btn--muted:hover {
+    background: color-mix(in srgb, var(--color-muted) 15%, transparent);
+    color: var(--color-text);
+    border-color: var(--color-text);
+  }
+  .app-btn--ghost.app-btn--info:hover {
+    background: var(--color-info);
+    color: var(--color-info-contrast);
+  }
+  .app-btn--ghost.app-btn--primary:hover {
+    background: var(--color-accent);
+    color: var(--color-accent-contrast);
+  }
+  .app-btn--ghost.app-btn--warning:hover {
+    background: var(--color-warning);
+    color: var(--color-warning-contrast);
+  }
 }
 </style>

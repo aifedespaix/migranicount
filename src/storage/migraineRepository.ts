@@ -53,6 +53,8 @@ function migrateMigraine(m: any): Migraine {
     delete m.localisation
   }
   if (!Array.isArray(m.declencheurs)) m.declencheurs = []
+  // La valeur préremplie est 5 : toute autre intensité a été choisie. Répare les crises marquées à tort « non notée ».
+  if (m.intensiteParDefaut && m.intensite !== 5) delete m.intensiteParDefaut
   return m as Migraine
 }
 

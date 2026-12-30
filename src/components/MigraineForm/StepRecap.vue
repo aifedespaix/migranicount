@@ -7,7 +7,7 @@
       class="recap-row recap-btn"
       @click="$emit('go', row.step)"
     >
-      <span class="recap-icon" aria-hidden="true">{{ row.icon }}</span>
+      <component :is="row.icon" :size="19" class="recap-glyph" aria-hidden="true" />
       <span class="recap-content">
         <span class="recap-label">{{ row.label }}</span>
         <span v-if="row.lines.length" class="recap-value">
@@ -22,12 +22,15 @@
     <button v-if="editId" type="button" class="btn-delete-ghost" @click="$emit('delete')">
       Supprimer cette crise
     </button>
+    <button v-else type="button" class="btn-delete-ghost" @click="$emit('cancel')">
+      Annuler cette crise
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { ChevronRight } from 'lucide-vue-next'
+import { computed, type Component } from 'vue'
+import { Brain, ChevronRight, Clock, FileText, Gauge, Heart, Pill, Zap } from 'lucide-vue-next'
 import { intensityColor, intensityLabel } from '../../utils/intensity'
 import { zoneLabel } from '../../utils/zone'
 import { formatDateWithYear } from '../../utils/date'
@@ -35,13 +38,13 @@ import { durationLabel, isEndUnknown } from '../../utils/ongoing'
 import type { MigraineDraft } from './draft'
 
 defineProps<{ editId?: string }>()
-defineEmits<{ go: [step: number]; delete: [] }>()
+defineEmits<{ go: [step: number]; delete: []; cancel: [] }>()
 
 const model = defineModel<MigraineDraft>({ required: true })
 
 interface RecapRow {
   step: number
-  icon: string
+  icon: Component
   label: string
   lines: string[]
 }
@@ -57,13 +60,13 @@ const rows = computed<RecapRow[]>(() => {
   if (m.avortee) medocs.push(m.avortee === true ? 'Crise stoppée net' : 'Crise stoppée net (probable)')
 
   return [
-    { step: 0, icon: '📅', label: 'Date et durée', lines: [formatDateWithYear(m.date), horaires] },
-    { step: 1, icon: '🎯', label: 'Intensité', lines: m.intensiteParDefaut ? [] : [intensityLabel(m.intensite)] },
-    { step: 2, icon: '💊', label: 'Médicaments', lines: medocs },
-    { step: 3, icon: '🤢', label: 'Symptômes', lines: m.symptomes.length ? [m.symptomes.map((s) => s.nom).join(', ')] : [] },
-    { step: 4, icon: '📍', label: 'Zone', lines: zone ? [zone] : [] },
-    { step: 5, icon: '🔥', label: 'Déclencheurs', lines: m.declencheurs.length ? [m.declencheurs.map((d) => d.nom).join(', ')] : [] },
-    { step: 6, icon: '📝', label: 'Notes', lines: m.notes ? [m.notes] : [] },
+    { step: 0, icon: Clock, label: 'Date et durée', lines: [formatDateWithYear(m.date), horaires] },
+    { step: 1, icon: Gauge, label: 'Intensité', lines: m.intensiteParDefaut ? [] : [intensityLabel(m.intensite)] },
+    { step: 2, icon: Pill, label: 'Médicaments', lines: medocs },
+    { step: 3, icon: Heart, label: 'Symptômes', lines: m.symptomes.length ? [m.symptomes.map((s) => s.nom).join(', ')] : [] },
+    { step: 4, icon: Brain, label: 'Zone', lines: zone ? [zone] : [] },
+    { step: 5, icon: Zap, label: 'Déclencheurs', lines: m.declencheurs.length ? [m.declencheurs.map((d) => d.nom).join(', ')] : [] },
+    { step: 6, icon: FileText, label: 'Notes', lines: m.notes ? [m.notes] : [] },
   ]
 })
 </script>
@@ -95,6 +98,10 @@ const rows = computed<RecapRow[]>(() => {
   display: flex;
   align-items: center;
 }
+.recap-glyph {
+  flex-shrink: 0;
+  color: var(--color-accent);
+}
 .recap-add {
   font-size: 0.95rem;
   color: var(--color-accent);
@@ -117,7 +124,8 @@ const rows = computed<RecapRow[]>(() => {
 }
 .btn-delete-ghost {
   width: 100%;
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
+  min-height: 2.75rem;
   padding: 0.6rem;
   border-radius: 0.5rem;
   border: 1px solid var(--color-danger);

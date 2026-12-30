@@ -1,11 +1,10 @@
 <template>
   <div class="step">
-    <p class="notes-hint">Note ce qui pourrait être utile : contexte, ressenti, environnement... Ex : «Journée très stressante» ou «Mauvais sommeil la nuit d'avant»</p>
     <textarea
       v-model="model.notes"
-      rows="5"
+      rows="6"
       maxlength="500"
-      placeholder="Notes libres (optionnel)"
+      placeholder="Mal dormi la nuit d’avant, longue journée d’écran…"
       class="notes-textarea"
       aria-label="Notes libres"
     ></textarea>
@@ -19,12 +18,6 @@ const model = defineModel<MigraineDraft>({ required: true })
 </script>
 
 <style scoped>
-.notes-hint {
-  font-size: 0.82rem;
-  color: var(--color-muted);
-  margin-bottom: 0.75rem;
-  line-height: 1.4;
-}
 .notes-textarea {
   width: 100%;
   box-sizing: border-box;
@@ -34,8 +27,12 @@ const model = defineModel<MigraineDraft>({ required: true })
   background: var(--color-surface);
   color: var(--color-text);
   font-family: inherit;
-  font-size: 0.95rem;
-  resize: vertical;
+  /* 16px minimum : évite le zoom automatique d'iOS */
+  font-size: 1rem;
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+  min-height: 9.5rem;
 }
 .char-counter {
   text-align: right;
